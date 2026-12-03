@@ -270,12 +270,15 @@ give their classes address ranges:
 
 `__cstart` fills and clears them as it does near variables. A named
 variable is read and written directly, `EXTS #SEG x, #1` then
-`MOV Rd, SOF x`.
+`MOV Rd, SOF x`; accesses to one variable share an `EXTS` as those through
+one pointer do (in the huge model only for `_shuge` variables). An element
+at a variable index is `EXTS #SEG x, #1 / MOV Rd, [Rw+#SOF x]`, and a
+constant segment needs no register either (`EXTS #8H, #1`).
 
 An interrupt function saves the registers it uses on the user stack it
-interrupted, and MDC/MDH/MDL when it multiplies, divides, calls a function
-or has inline assembly, and returns with `RETI`. `_using(push)` asks for
-the same frame.
+interrupted, and MDC/MDH/MDL when it multiplies, divides or calls a
+function, or has inline assembly that changes them, and returns with
+`RETI`. `_using(push)` asks for the same frame.
 
 With `_using(name)` it runs in a register bank of its own instead, as in
 TASKING. The frame is shorter and saves no registers:
@@ -319,7 +322,10 @@ Intrinsics: `_nop`, `_srvwdt`, `_diswdt`, `_einit`, `_idle`, `_pwrdn`,
 instructions, so they are atomic.
 
 Inline assembly: `__asm__("...")` with `%0` operands; `"r"` gives a
-register, `"i"(&var)` the A166 name of a variable or SFR.
+register, `"i"(&var)` the A166 name of a variable or SFR. Assembly that
+uses the multiply/divide unit lists `"MDL"`, `"MDH"` and `"MDC"` as
+clobbers; assembly that names one of them, `MUL`/`DIV` or a call in its
+text counts as changing them too.
 
 ## Not yet
 
