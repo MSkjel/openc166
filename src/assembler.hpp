@@ -87,6 +87,9 @@ struct AssembleOptions {
     // given by $INCDIR in the source. A bare file name that is found nowhere
     // falls back to the copy built into openc166 (inc/REG167.INC).
     std::vector<std::string> include_dirs;
+    // Warning codes reported as errors ("A111"; "ALL" for every warning),
+    // so that a build fails on them. Case is ignored.
+    std::vector<std::string> warnings_as_errors;
     // Reads include files. The default reads from the file system and, like
     // Windows, ignores the case of file names.
     FileReader read_file;

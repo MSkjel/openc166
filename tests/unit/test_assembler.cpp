@@ -88,6 +88,24 @@ TEST_CASE("EXT sequences select the SFR space") {
     CHECK(diags(r, 9) == "");
 }
 
+TEST_CASE("warnings as errors") {
+    const char* src = "$MOD167\nS SECTION CODE AT 0C000H\nP PROC NEAR\n"
+                      " BSET 0F100H.1\n"  // 4: A111
+                      " EXTR #1\n"
+                      " BSET 0FF10H.0\n"  // 6: A110
+                      "P ENDP\nS ENDS\n END\n";
+    AssembleOptions o;
+    o.cpu = isa::Cpu::C167;
+    CHECK(assemble(src, o).ok());
+    o.warnings_as_errors = {"a111"};
+    auto r = assemble(src, o);
+    CHECK(!r.ok());
+    CHECK(diags(r, 4) == "A111E");
+    CHECK(diags(r, 6) == "A110W");
+    o.warnings_as_errors = {"ALL"};
+    CHECK(diags(assemble(src, o), 6) == "A110E");
+}
+
 TEST_CASE("data directives") {
     auto r = run("S SECTION DATA AT 1000H\n"
                  " DB 1, 2, 3\n"          // 2

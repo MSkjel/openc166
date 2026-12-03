@@ -4772,6 +4772,12 @@ AssemblyResult Program::run(const std::vector<Source>& given) {
                                        main_name, 0, 0});
     }
 
+    for (auto& d : out.diagnostics) {
+        if (d.severity != Severity::Warning) continue;
+        for (const auto& code : opt_.warnings_as_errors)
+            if (upper(code) == "ALL" || upper(code) == upper(d.code)) d.severity = Severity::Error;
+    }
+
     std::sort(out.symbols.begin(), out.symbols.end(), [](const Symbol& a, const Symbol& b) {
         return a.name != b.name ? a.name < b.name : a.module < b.module;
     });

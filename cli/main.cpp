@@ -67,6 +67,10 @@ options:
       --fill BYTE     bin: value of unused bytes inside the file (default 0FFh)
       --record-size N hex, srec: data bytes per record (default 16)
   -I, --incdir DIR    also search DIR for $INCLUDE files (may be repeated)
+      --werror CODE[,CODE...]
+                      report these warnings as errors, e.g. --werror A111 (an
+                      ESFR reached without EXTR); ALL for every warning (may be
+                      repeated)
   -h, --help          show this help
       --version       show the version
 
@@ -264,6 +268,14 @@ int run(int argc, char** argv) {
             opt.include_dirs.emplace_back(value());
         } else if (a.size() > 2 && a.starts_with("-I")) {
             opt.include_dirs.emplace_back(a.substr(2));
+        } else if (is("", "--werror")) {
+            std::string_view v = value();
+            for (std::size_t pos = 0; pos <= v.size();) {
+                std::size_t comma = std::min(v.find(',', pos), v.size());
+                if (comma == pos) throw UsageError("--werror needs warning codes, e.g. A111");
+                opt.warnings_as_errors.emplace_back(v.substr(pos, comma - pos));
+                pos = comma + 1;
+            }
         } else if (is("", "--fill")) {
             std::int64_t f = parse_number(value(), "fill byte");
             if (f > 0xFF) throw UsageError("fill byte must be 0..255");

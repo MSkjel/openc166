@@ -5,9 +5,12 @@
     tools/reg_h.py inc/REG167.INC > reg167.h
 
 Each register (DEFR) becomes an _sfr declaration, or _esfr for the
-extended SFR area (F000H-F1FFH), and each named bit (BIT) an _sfrbit.
-Bit-addressable registers (FF00H-FFDFH, F100H-F1DFH) are declared with
-__C166_SFRBA, an _sfr the compiler knows it can use BSET/BCLR on.
+extended SFR area (F000H-F1FFH), and each named bit (BIT) an _sfrbit, or
+_esfrbit for a bit of an ESFR. Bit-addressable registers (FF00H-FFDFH,
+F100H-F1DFH) are declared with __C166_SFRBA (__C166_ESFRBA), an _sfr
+(_esfr) the compiler knows it can use BSET/BCLR on. The compiler puts
+EXTR before an instruction that reaches an ESFR or one of its bits
+through a short reg or bitoff operand.
 These are TASKING C166 declarations: they carry no addresses, because the
 compiler writes the names into its assembly and openc166 takes the
 addresses from the same register file, which the compiler's output
@@ -54,21 +57,35 @@ def main():
 /* An _sfr whose bits BSET and BCLR can address (P3 |= 0x0400 is BSET P3.10). */
 #ifndef __C166_SFRBA
 #define __C166_SFRBA \\
-  extern volatile unsigned int __attribute__((section(".c166.sfrba")))
+  extern volatile unsigned int \\
+      __attribute__((address_space(4), section(".c166.sfrba")))
+#endif
+
+/* The same for an _esfr (EXTR #1 / BSET CC16IC.6). */
+#ifndef __C166_ESFRBA
+#define __C166_ESFRBA \\
+  extern volatile unsigned int \\
+      __attribute__((address_space(4), section(".c166.esfrba")))
 #endif
 
 """)
+    extended = set()
     for reg, address in regs:
-        if 0xFF00 <= address < 0xFFE0 or 0xF100 <= address < 0xF1E0:
+        if 0xFF00 <= address < 0xFFE0:
             kind = "__C166_SFRBA"
+        elif 0xF100 <= address < 0xF1E0:
+            kind = "__C166_ESFRBA"
         elif 0xF000 <= address < 0xF200:
             kind = "_esfr"
         else:
             kind = "_sfr"
+        if 0xF000 <= address < 0xF200:
+            extended.add(reg)
         out.write(f"{kind} {reg}; /* {address:04X}H */\n")
     out.write("\n")
     for bit, reg, n in bits:
-        out.write(f"_sfrbit {bit}; /* {reg}.{n} */\n")
+        kind = "_esfrbit" if reg in extended else "_sfrbit"
+        out.write(f"{kind} {bit}; /* {reg}.{n} */\n")
     out.write(f"\n#endif /* {guard} */\n")
 
 

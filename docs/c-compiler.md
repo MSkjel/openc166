@@ -215,6 +215,15 @@ openc166's `REG167.INC` by `tools/reg_h.py`.
 | `_far`, `_huge`, `_shuge` | pointers and variables anywhere in 16 MB (see below) |
 | `_xnear` | an error |
 
+An `_esfr` or `_esfrbit` lies in the extended SFR area (0F000H-0F1FFH),
+which a short `reg` or `bitoff` operand reaches only after `EXTR`. The
+compiler writes `EXTR #n` before the bit instructions and the
+`MOV x, ZEROS` (`ONES`) on one, one `EXTR` for up to four in a row
+(`EXTR #1 / BSET CC16IE`); `MOV CC16IC, R4` needs none. An `_sfrbit` named
+with `_atbit()` of an ESFR is known as one only when the ESFR is used in
+the same file: declare it `_esfrbit`. `-Wl,--werror,A111` makes openc166
+fail on any ESFR reached without `EXTR`.
+
 `_far`, `_huge` and `_shuge` pointers are 32 bits, low word first:
 segment offset and segment, a linear address, read and written with
 `EXTS Rseg, #n` and `[Rw]` or `[Rw+#data16]`; one `EXTS` covers

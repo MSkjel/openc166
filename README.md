@@ -174,6 +174,7 @@ carry the address of every record, so they hold only the bytes used.
 | `--record-size N` | HEX and S-records: data bytes per record (default 16) |
 | `--cpu c166\|c167` | instruction set (`$MOD167` in the source also selects C167) |
 | `-I DIR` | also search `DIR` for `$INCLUDE` files (may be repeated) |
+| `--werror CODE[,...]` | report these warnings as errors, e.g. `A111` (an ESFR reached without `EXTR`); `ALL` for every warning (may be repeated) |
 | `--dialect D` | `keil` (default) or `tasking`, for TASKING a166 sources |
 | `-c, --control TEXT` | controls read before the sources, e.g. `-c "CASE STDNAMES(reg167.def)"` (may be repeated) |
 
