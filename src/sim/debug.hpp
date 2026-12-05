@@ -110,6 +110,7 @@ private:
     // stop. 'stop_at_breakpoints' is off while replaying.
     Stop raw_step(bool stop_at_breakpoints, bool skip_current_breakpoint);
     void checkpoint();
+    void checkpoint_due(std::uint64_t instructions);
     void install();
     // Replays from the checkpoint at or before 'from' up to 'to' (exclusive),
     // noting positions where a breakpoint or watchpoint would stop.
@@ -118,13 +119,13 @@ private:
     Machine& m_;
     std::map<int, Breakpoint> breakpoints_;
     std::unordered_multimap<Addr, int> by_address_;
-    std::vector<bool> bp_filter_ = std::vector<bool>(0x10000);  // by (address >> 1) & 0xFFFF
+    std::vector<std::uint8_t> bp_filter_ = std::vector<std::uint8_t>(0x10000);  // by (address >> 1) & 0xFFFF
     void update_bp_filter();
+    void update_watch_filter();
     std::map<int, Watchpoint> watchpoints_;
     int next_id_ = 1;
 
     bool replaying_ = false;
-    bool skip_bp_at_pc_ = false;
     bool at_bp_ = false;  // stopped by a breakpoint at the current PC
     StopInfo hit_;  // filled by the hooks
 

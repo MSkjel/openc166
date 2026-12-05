@@ -19,7 +19,6 @@ std::string hexaddr(Addr a) {
     return std::string(buf[0] >= 'A' ? "0" : "") + buf;
 }
 
-constexpr std::size_t kDecodeCache = 1 << 16;
 
 // "SFR S0TBUF (0FEB0H)" or "ESFR 0F0C0H" for the unmodelled-access log.
 std::string sfr_label(Addr a) {
@@ -133,12 +132,25 @@ void Machine::watchdog_schedule() {
 
 Machine::Machine(Board board) : board_(std::move(board)), iram_(0x1000, 0) {
     decode_cache_.resize(kDecodeCache);
+    routes_.resize(1u << 16);
+    watch_pages_.assign(1u << 16, 0);
+    iram_lo_ = std::max<Addr>(board_.iram_start, 0xF200);
     ic_index_.assign(512, -1);
     for (std::size_t i = 0; i < board_.interrupts.size(); ++i) {
         const Addr a = board_.interrupts[i].ic;
         if (a >= 0xFE00) ic_index_[256 + (a - 0xFE00) / 2] = static_cast<int>(i);
         else if (a >= 0xF000 && a < 0xF200) ic_index_[(a - 0xF000) / 2] = static_cast<int>(i);
     }
+    for (std::size_t i = 0; i < 512; ++i)
+        if (ic_index_[i] >= 0) sfr_flags_[i] |= kSfrIc;
+    for (Addr a : {reg::SYSCON, reg::XPERCON, reg::BUSCON0})
+        sfr_flags_[static_cast<std::size_t>(sfr_index(a))] |= kSfrRoute;
+    for (Addr i = 0; i < 4; ++i) {
+        sfr_flags_[static_cast<std::size_t>(sfr_index(reg::BUSCON1 + 2 * i))] |= kSfrRoute;
+        sfr_flags_[static_cast<std::size_t>(sfr_index(reg::ADDRSEL1 + 2 * i))] |= kSfrRoute;
+    }
+    for (const auto& r : board_.internal)
+        if ((r.start & 0xFF) || (r.size & 0xFF)) route_cacheable_ = false;
     wdt_device_ = std::make_shared<WatchdogDevice>();
     add_device(wdt_device_);
     for (int cs = 0; cs < 5; ++cs)
@@ -167,6 +179,7 @@ void Machine::set_chip_select(int cs, std::shared_ptr<Device> d) {
     if (cs < 0 || cs > 4) throw std::invalid_argument("chip select must be 0..4");
     add_device(d);
     board_.chip_selects[static_cast<std::size_t>(cs)] = std::move(d);
+    ++route_gen_;
     std::fill(decode_cache_.begin(), decode_cache_.end(), CachedInsn{});
 }
 
@@ -175,6 +188,7 @@ void Machine::reset(ResetKind kind) {
     // Registers to their reset values; RAM keeps its contents.
     sfr_.fill(0);
     esfr_.fill(0);
+    ++route_gen_;
     for (int i = 0; i < 4; ++i) sfr_set(reg::DPP0 + 2 * i, static_cast<std::uint16_t>(i));
     sfr_set(reg::CP, 0xFC00);
     sfr_set(reg::SP, 0xFC00);
@@ -218,27 +232,6 @@ void Machine::reset(ResetKind kind) {
 
 // ---- SFRs ------------------------------------------------------------------
 
-std::uint16_t* Machine::sfr_slot(Addr a) {
-    if (a >= 0xFE00 && a <= 0xFFFF) return &sfr_[(a - 0xFE00) / 2];
-    if (a >= 0xF000 && a < 0xF200) return &esfr_[(a - 0xF000) / 2];
-    return nullptr;
-}
-
-const std::uint16_t* Machine::sfr_slot(Addr a) const { return const_cast<Machine*>(this)->sfr_slot(a); }
-
-std::uint16_t Machine::sfr_get(Addr a) const {
-    const std::uint16_t* p = sfr_slot(a & ~1u);
-    return p ? *p : 0;
-}
-
-void Machine::sfr_set(Addr a, std::uint16_t v) {
-    if (std::uint16_t* p = sfr_slot(a & ~1u)) *p = v;
-    // Only the interrupt control registers decide the pending request.
-    if (ic_index_.size() == 512 && (a >= 0xFE00 || (a >= 0xF000 && a < 0xF200)) &&
-        ic_index_[a >= 0xFE00 ? 256 + (a - 0xFE00) / 2 : (a - 0xF000) / 2] >= 0)
-        irq_dirty_ = true;
-}
-
 SfrHook* Machine::hook(Addr a) {
     a &= ~1u;
     if (a >= 0xFE00 && a <= 0xFFFF) return sfr_hooks_[(a - 0xFE00) / 2].get();
@@ -276,7 +269,9 @@ void Machine::sfr_write(Addr a, std::uint16_t v, std::uint16_t mask) {
     const std::uint16_t writable = static_cast<std::uint16_t>(mask & ~(h ? h->readonly_mask : 0));
     const std::uint16_t value = static_cast<std::uint16_t>((old & ~writable) | (v & writable));
     *p = value;
-    if (ic_index_[a >= 0xFE00 ? 256 + (a - 0xFE00) / 2 : (a - 0xF000) / 2] >= 0) irq_dirty_ = true;
+    const std::uint8_t f = sfr_flags_[static_cast<std::size_t>(sfr_index(a))];
+    if (f & kSfrIc) irq_dirty_ = true;
+    if (f & kSfrRoute) ++route_gen_;
     if (!h) {
         report_unmodelled(a, true, v, sfr_label(a));
         return;
@@ -354,6 +349,31 @@ void Machine::install_core_hooks() {
 
 // ---- Bus -------------------------------------------------------------------
 
+Device* Machine::route_slow(Addr a, int* cs) {
+    Region* r = nullptr;
+    if (internal(a, &r)) {
+        *cs = -1;
+        return r->device.get();
+    }
+    return external_device(a, cs);
+}
+
+Device* Machine::route(Addr a, int* cs) {
+    if (!route_cacheable_) return route_slow(a, cs);
+    Route& r = routes_[a >> 8];
+    if (r.gen != route_gen_) {
+        r.device = route_slow(a, &r.cs);
+        r.gen = route_gen_;
+    }
+    *cs = r.cs;
+    return r.device;
+}
+
+void Machine::watch_access(Addr start, Addr end) {
+    if (end <= start) return;
+    for (Addr p = (start & 0xFFFFFF) >> 8; p <= ((end - 1) & 0xFFFFFF) >> 8; ++p) watch_pages_[p] = 1;
+}
+
 bool Machine::internal(Addr a, Region** region) {
     const bool xpen = sfr_get(reg::SYSCON) & 0x0004;
     const std::uint16_t xpercon = sfr_get(reg::XPERCON);
@@ -393,10 +413,8 @@ std::uint8_t Machine::bus_read8(Addr a) {
         report_unmodelled(a, false, 0, "reserved " + hexaddr(a));
         return 0xFF;
     }
-    Region* r = nullptr;
-    if (internal(a, &r)) return r->device->read8(a);
     int cs = 0;
-    if (Device* d = external_device(a, &cs)) return d->read8(a);
+    if (Device* d = route(a, &cs)) return d->read8(a);
     report_unmodelled(a, false, 0, "CS" + std::to_string(cs) + " " + hexaddr(a));
     return 0xFF;
 }
@@ -416,10 +434,8 @@ void Machine::bus_write8(Addr a, std::uint8_t v) {
         report_unmodelled(a, true, v, "reserved " + hexaddr(a));
         return;
     }
-    Region* r = nullptr;
-    if (internal(a, &r)) return r->device->write8(a, v);
     int cs = 0;
-    if (Device* d = external_device(a, &cs)) return d->write8(a, v);
+    if (Device* d = route(a, &cs)) return d->write8(a, v);
     report_unmodelled(a, true, v, "CS" + std::to_string(cs) + " " + hexaddr(a));
 }
 
@@ -429,10 +445,8 @@ void Machine::bus_write8(Addr a, std::uint8_t v) {
 std::uint16_t Machine::bus_read16(Addr a) {
     a &= 0xFFFFFF;
     if ((a & 1) == 0 && !(a >= 0xF000 && a <= 0xFFFF)) {
-        Region* r = nullptr;
-        if (internal(a, &r)) return r->device->read16(a);
         int cs = 0;
-        if (Device* d = external_device(a, &cs)) return d->read16(a);
+        if (Device* d = route(a, &cs)) return d->read16(a);
     }
     return static_cast<std::uint16_t>(bus_read8(a) | (bus_read8(a + 1) << 8));
 }
@@ -440,10 +454,8 @@ std::uint16_t Machine::bus_read16(Addr a) {
 void Machine::bus_write16(Addr a, std::uint16_t v) {
     a &= 0xFFFFFF;
     if ((a & 1) == 0 && !(a >= 0xF000 && a <= 0xFFFF)) {
-        Region* r = nullptr;
-        if (internal(a, &r)) return r->device->write16(a, v);
         int cs = 0;
-        if (Device* d = external_device(a, &cs)) return d->write16(a, v);
+        if (Device* d = route(a, &cs)) return d->write16(a, v);
     }
     bus_write8(a, static_cast<std::uint8_t>(v));
     bus_write8(a + 1, static_cast<std::uint8_t>(v >> 8));
@@ -476,41 +488,64 @@ void Machine::bus_wait(Addr a, unsigned size) {
     cycles_ += states * ((btyp & 2) ? 1u : size);
 }
 
-std::uint8_t Machine::read8(Addr a) {
-    if (bus_waits) bus_wait(a, 1);
-    const std::uint8_t v = bus_read8(a);
-    if (on_access) on_access({AccessKind::Read, a & 0xFFFFFF, 1, v, 0});
+// IRAM takes no wait states and holds no cached code.
+std::uint8_t Machine::read8_full(Addr a) {
+    a &= 0xFFFFFF;
+    std::uint8_t v;
+    if (in_iram(a, 1)) {
+        v = iram_[a - 0xF000];
+    } else {
+        if (bus_waits) bus_wait(a, 1);
+        v = bus_read8(a);
+    }
+    if (access_hook(a, 1)) on_access({AccessKind::Read, a, 1, v, 0});
     return v;
 }
 
-std::uint16_t Machine::read16(Addr a) {
+std::uint16_t Machine::read16_full(Addr a) {
     a &= 0xFFFFFF;
-    if (bus_waits) bus_wait(a, 2);
     std::uint16_t v;
-    if ((a >= 0xFE00 && a <= 0xFFFF) || (a >= 0xF000 && a < 0xF200))
-        v = sfr_read(a);  // one access, so read side effects happen once
-    else
-        v = bus_read16(a);
-    if (on_access) on_access({AccessKind::Read, a, 2, v, 0});
+    if (in_iram(a, 2)) {
+        v = static_cast<std::uint16_t>(iram_[a - 0xF000] | (iram_[a - 0xF000 + 1] << 8));
+    } else {
+        if (bus_waits) bus_wait(a, 2);
+        if ((a >= 0xFE00 && a <= 0xFFFF) || (a >= 0xF000 && a < 0xF200))
+            v = sfr_read(a);  // one access, so read side effects happen once
+        else
+            v = bus_read16(a);
+    }
+    if (access_hook(a, 2)) on_access({AccessKind::Read, a, 2, v, 0});
     return v;
 }
 
-void Machine::write8(Addr a, std::uint8_t v) {
+void Machine::write8_full(Addr a, std::uint8_t v) {
     a &= 0xFFFFFF;
-    if (bus_waits) bus_wait(a, 1);
-    const std::uint8_t old = on_access ? peek8(a) : 0;
-    bus_write8(a, v);
-    CachedInsn& c = decode_cache_[(a >> 1) % kDecodeCache];
-    if (c.addr == (a & ~1u)) c.valid = false;
-    CachedInsn& c2 = decode_cache_[((a >> 1) - 1) % kDecodeCache];
-    if (c2.addr == (a & ~1u) - 2) c2.valid = false;
-    if (on_access) on_access({AccessKind::Write, a, 1, v, old});
+    const bool hooked = access_hook(a, 1);
+    const std::uint8_t old = hooked ? peek8(a) : 0;
+    if (in_iram(a, 1)) {
+        iram_[a - 0xF000] = v;
+    } else {
+        if (bus_waits) bus_wait(a, 1);
+        bus_write8(a, v);
+        CachedInsn& c = decode_cache_[(a >> 1) % kDecodeCache];
+        if (c.addr == (a & ~1u)) c.valid = false;
+        CachedInsn& c2 = decode_cache_[((a >> 1) - 1) % kDecodeCache];
+        if (c2.addr == (a & ~1u) - 2) c2.valid = false;
+    }
+    if (hooked) on_access({AccessKind::Write, a, 1, v, old});
 }
 
-void Machine::write16(Addr a, std::uint16_t v) {
+void Machine::write16_full(Addr a, std::uint16_t v) {
     a &= 0xFFFFFF;
+    const bool hooked = access_hook(a, 2);
+    const std::uint16_t old = hooked ? peek16(a) : 0;
+    if (in_iram(a, 2)) {
+        iram_[a - 0xF000] = static_cast<std::uint8_t>(v);
+        iram_[a - 0xF000 + 1] = static_cast<std::uint8_t>(v >> 8);
+        if (hooked) on_access({AccessKind::Write, a, 2, v, old});
+        return;
+    }
     if (bus_waits) bus_wait(a, 2);
-    const std::uint16_t old = on_access ? peek16(a) : 0;
     if ((a >= 0xFE00 && a <= 0xFFFF) || (a >= 0xF000 && a < 0xF200)) {
         sfr_write(a, v, 0xFFFF);
     } else {
@@ -520,7 +555,7 @@ void Machine::write16(Addr a, std::uint16_t v) {
             if (c.addr == (x & ~1u)) c.valid = false;
         }
     }
-    if (on_access) on_access({AccessKind::Write, a, 2, v, old});
+    if (hooked) on_access({AccessKind::Write, a, 2, v, old});
 }
 
 std::uint8_t Machine::peek8(Addr a) {
@@ -533,10 +568,8 @@ std::uint8_t Machine::peek8(Addr a) {
         }
         return a >= board_.iram_start ? iram_[a - 0xF000] : 0xFF;
     }
-    Region* r = nullptr;
-    if (internal(a, &r)) return r->device->peek8(a);
     int cs = 0;
-    Device* d = external_device(a, &cs);
+    Device* d = route(a, &cs);
     return d ? d->peek8(a) : 0xFF;
 }
 
@@ -807,6 +840,7 @@ void Machine::load(const Snapshot& s, bool replay) {
     if (SfrHook* h = hook(reg::SYSCON)) h->readonly_mask = einit_ ? 0x1FFF : 0;
     irq_dirty_ = true;
     stop_pending_ = Stop::None;
+    ++route_gen_;
     std::fill(decode_cache_.begin(), decode_cache_.end(), CachedInsn{});
 }
 
@@ -817,22 +851,25 @@ std::optional<dis::Insn> Machine::decode_at(Addr a) {
 }
 
 const dis::Insn* Machine::decode_ref(Addr a) {
-    a &= 0xFFFFFF;
+    const Decoded* d = decode_fast(a);
+    return d ? &d->insn : nullptr;
+}
+
+const Machine::Decoded* Machine::decode_miss(Addr a) {
     CachedInsn& c = decode_cache_[(a >> 1) % kDecodeCache];
-    if (c.valid && c.addr == a) return &c.insn;
     std::uint8_t b[4];
     for (int i = 0; i < 4; ++i) b[i] = peek8((a & 0xFF0000) | ((a + static_cast<Addr>(i)) & 0xFFFF));
     auto insn = dis::decode(b, 4, board_.cpu);
     if (!insn) return nullptr;
     // Only cache code outside RAM and SFRs, where writes are rare.
-    if (a >= 0xF000 && a <= 0xFFFF) {
-        uncached_ = *insn;
-        return &uncached_;
+    Decoded& d = (a >= 0xF000 && a <= 0xFFFF) ? uncached_ : c.d;
+    d.insn = *insn;
+    classify(d);
+    if (&d == &c.d) {
+        c.addr = a;
+        c.valid = true;
     }
-    c.addr = a;
-    c.insn = *insn;
-    c.valid = true;
-    return &c.insn;
+    return &d;
 }
 
 const char* stop_name(Stop s) {

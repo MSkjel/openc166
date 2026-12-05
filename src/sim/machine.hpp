@@ -334,16 +334,52 @@ public:
 
     // SFR words as stored (no side effects), by address 0F000H..0F1FFH or
     // 0FE00H..0FFFFH.
-    std::uint16_t sfr_get(Addr a) const;
-    void sfr_set(Addr a, std::uint16_t v);
+    std::uint16_t sfr_get(Addr a) const {
+        const std::uint16_t* p = sfr_slot(a & ~1u);
+        return p ? *p : 0;
+    }
+    void sfr_set(Addr a, std::uint16_t v) {
+        a &= ~1u;
+        const int i = sfr_index(a);
+        if (i < 0) return;
+        (a >= 0xFE00 ? sfr_[static_cast<std::size_t>(i - 256)] : esfr_[static_cast<std::size_t>(i)]) = v;
+        // Only the interrupt control registers decide the pending request.
+        if (sfr_flags_[static_cast<std::size_t>(i)] & kSfrIc) irq_dirty_ = true;
+        if (sfr_flags_[static_cast<std::size_t>(i)] & kSfrRoute) ++route_gen_;
+    }
     void set_hook(Addr sfr, SfrHook hook);
 
     // ---- Memory
     // Accesses as the CPU makes them (side effects, watchpoints, logging).
-    std::uint8_t read8(Addr a);
-    std::uint16_t read16(Addr a);
-    void write8(Addr a, std::uint8_t v);
-    void write16(Addr a, std::uint16_t v);
+    // IRAM without a watchpoint is served inline.
+    std::uint8_t read8(Addr a) {
+        a &= 0xFFFFFF;
+        if (in_iram(a, 1) && !access_hook(a, 1)) return iram_[a - 0xF000];
+        return read8_full(a);
+    }
+    std::uint16_t read16(Addr a) {
+        a &= 0xFFFFFF;
+        if (in_iram(a, 2) && !access_hook(a, 2))
+            return static_cast<std::uint16_t>(iram_[a - 0xF000] | (iram_[a - 0xF000 + 1] << 8));
+        return read16_full(a);
+    }
+    void write8(Addr a, std::uint8_t v) {
+        a &= 0xFFFFFF;
+        if (in_iram(a, 1) && !access_hook(a, 1)) {
+            iram_[a - 0xF000] = v;
+            return;
+        }
+        write8_full(a, v);
+    }
+    void write16(Addr a, std::uint16_t v) {
+        a &= 0xFFFFFF;
+        if (in_iram(a, 2) && !access_hook(a, 2)) {
+            iram_[a - 0xF000] = static_cast<std::uint8_t>(v);
+            iram_[a - 0xF000 + 1] = static_cast<std::uint8_t>(v >> 8);
+            return;
+        }
+        write16_full(a, v);
+    }
     // Debugger access without side effects or watchpoints.
     std::uint8_t peek8(Addr a);
     std::uint16_t peek16(Addr a) { return static_cast<std::uint16_t>(peek8(a) | (peek8(a + 1) << 8)); }
@@ -372,11 +408,18 @@ public:
     bool watchdog_enabled() const { return wdt_enabled_; }
 
     // ---- Debug support
-    // Called for every data access while set (watchpoints, tracing).
+    // Called for every data access while set (watchpoints, tracing); with
+    // filter_access set, only for the ranges given by watch_access().
     std::function<void(const Access&)> on_access;
+    bool filter_access = false;
+    void clear_watch_access() { std::fill(watch_pages_.begin(), watch_pages_.end(), 0); }
+    void watch_access(Addr start, Addr end);
     // Called before each instruction while set; return true to stop
-    // (breakpoints). Keep it cheap.
+    // (breakpoints). Keep it cheap. With fetch_filter set, only where
+    // fetch_filter[(pc >> 1) & 0xFFFF] is not 0, or while fetch_skip is set.
     std::function<bool(Addr pc)> on_fetch;
+    const std::uint8_t* fetch_filter = nullptr;
+    bool fetch_skip = false;
     bool stop_on_unmodelled = false;
     // Data accesses take bus cycles (XBUS, BUSCONx); off: every access is free.
     bool bus_waits = false;
@@ -421,9 +464,26 @@ public:
     // As decode_at, without the copy: valid until the next decode; nullptr if undefined.
     const dis::Insn* decode_ref(Addr a);
 
+    // A decoded instruction with what the core needs to run it.
+    struct Decoded {
+        dis::Insn insn;
+        std::uint8_t op = 0;  // the core's operation (cpu.cpp)
+        bool byte = false;    // operates on bytes
+        bool seq = false;     // starts an EXT or ATOMIC sequence
+        std::uint8_t fast = 0;  // a form run_fast() implements (cpu.cpp), 0: none
+    };
+
 private:
     friend class Cpu;
     friend struct Exec;
+
+    std::uint8_t read8_full(Addr a);
+    std::uint16_t read16_full(Addr a);
+    void write8_full(Addr a, std::uint8_t v);
+    void write16_full(Addr a, std::uint16_t v);
+    // Runs the decoded instruction at the PC if it is one of the common
+    // forms with a direct implementation; false (nothing done) otherwise.
+    bool run_fast(const Decoded& d);
 
     // Bus routing.
     Device* external_device(Addr a, int* cs);
@@ -435,9 +495,28 @@ private:
     void bus_write16(Addr a, std::uint16_t v);
     std::uint16_t sfr_read(Addr a);
     void sfr_write(Addr a, std::uint16_t v, std::uint16_t mask);
-    std::uint16_t* sfr_slot(Addr a);
-    const std::uint16_t* sfr_slot(Addr a) const;
+    std::uint16_t* sfr_slot(Addr a) {
+        if (a >= 0xFE00 && a <= 0xFFFF) return &sfr_[(a - 0xFE00) / 2];
+        if (a >= 0xF000 && a < 0xF200) return &esfr_[(a - 0xF000) / 2];
+        return nullptr;
+    }
+    const std::uint16_t* sfr_slot(Addr a) const { return const_cast<Machine*>(this)->sfr_slot(a); }
+    // Index of the SFR word at even 'a' (ESFRs 0..255, SFRs 256..511), or -1.
+    static int sfr_index(Addr a) {
+        if (a >= 0xFE00 && a <= 0xFFFF) return 256 + static_cast<int>((a - 0xFE00) / 2);
+        if (a >= 0xF000 && a < 0xF200) return static_cast<int>((a - 0xF000) / 2);
+        return -1;
+    }
     SfrHook* hook(Addr a);
+    // The device behind a bus address outside the SFRs and IRAM (cs: its
+    // chip select, -1 for an on-chip region), cached per 256-byte page.
+    Device* route(Addr a, int* cs);
+    Device* route_slow(Addr a, int* cs);
+    bool watched(Addr a, unsigned size) const {
+        return watch_pages_[a >> 8] || watch_pages_[((a + size - 1) & 0xFFFFFF) >> 8];
+    }
+    bool access_hook(Addr a, unsigned size) const { return on_access && (!filter_access || watched(a, size)); }
+    bool in_iram(Addr a, unsigned size) const { return a >= iram_lo_ && a + size <= 0xFE00; }
 
     void install_core_hooks();
     void enter_trap(std::uint8_t trap, bool hardware);
@@ -476,6 +555,21 @@ private:
     int irq_best_ = -1;  // index into board_.interrupts of the best pending request
     int irq_best_level_ = 0;
     std::vector<int> ic_index_;  // per SFR/ESFR word: interrupt source, or -1 (512 entries)
+    // Per SFR/ESFR word (sfr_index): an IC register; a register that moves
+    // the bus routing (SYSCON, XPERCON, BUSCONx, ADDRSELx).
+    static constexpr std::uint8_t kSfrIc = 1, kSfrRoute = 2;
+    std::array<std::uint8_t, 512> sfr_flags_{};
+    Addr iram_lo_ = 0xF600;  // first IRAM byte that is not reserved or an ESFR
+
+    struct Route {
+        std::uint32_t gen = 0;
+        Device* device = nullptr;
+        int cs = 0;  // -1: on-chip region
+    };
+    std::vector<Route> routes_;  // by address >> 8
+    std::uint32_t route_gen_ = 1;
+    bool route_cacheable_ = true;  // every on-chip region covers whole pages
+    std::vector<std::uint8_t> watch_pages_;  // by address >> 8: a watchpoint covers part of it
 
     // Watchdog: the counter is computed from the cycle count.
     bool wdt_enabled_ = true;
@@ -495,15 +589,27 @@ private:
     std::vector<Event> events_;
     std::uint64_t event_seq_ = 0;
     void run_events();
+    void run_due_events() {
+        if (!events_.empty() && events_.front().time <= cycles_) run_events();
+    }
 
     // Decode cache by physical address; cleared on writes to cached code.
     struct CachedInsn {
         Addr addr = 0xFFFFFFFF;
-        dis::Insn insn;
+        Decoded d;
         bool valid = false;
     };
     std::vector<CachedInsn> decode_cache_;
-    dis::Insn uncached_;          // decode_ref() of code in IRAM or the SFRs
+    Decoded uncached_;            // decode_fast() of code in IRAM or the SFRs
+    static constexpr std::size_t kDecodeCache = 1 << 17;
+    const Decoded* decode_fast(Addr a) {
+        a &= 0xFFFFFF;
+        const CachedInsn& c = decode_cache_[(a >> 1) % kDecodeCache];
+        if (c.valid && c.addr == a) return &c.d;
+        return decode_miss(a);
+    }
+    const Decoded* decode_miss(Addr a);
+    static void classify(Decoded& d);  // cpu.cpp
     void poke8_raw(Addr a, std::uint8_t v);
 
     std::vector<UnmodelledAccess> unmodelled_;

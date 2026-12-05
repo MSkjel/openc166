@@ -23,16 +23,20 @@ Debugger::Debugger(Machine& m) : m_(m) {
 Debugger::~Debugger() {
     m_.on_access = nullptr;
     m_.on_fetch = nullptr;
+    m_.fetch_filter = nullptr;
+    m_.filter_access = false;
 }
 
 void Debugger::install() {
+    // Only fetches at a possible breakpoint address reach the hook (or the
+    // first one after a resume, which may skip its breakpoint).
+    m_.fetch_filter = bp_filter_.data();
     m_.on_fetch = [this](Addr pc) {
         if (replaying_ || by_address_.empty()) return false;
-        if (skip_bp_at_pc_) {
-            skip_bp_at_pc_ = false;
+        if (m_.fetch_skip) {
+            m_.fetch_skip = false;
             return false;
         }
-        if (!bp_filter_[(pc >> 1) & 0xFFFF]) return false;
         auto [lo, hi] = by_address_.equal_range(pc);
         for (auto it = lo; it != hi; ++it) {
             Breakpoint& bp = breakpoints_.at(it->second);
@@ -45,6 +49,9 @@ void Debugger::install() {
         }
         return false;
     };
+    // Only accesses near a watchpoint reach the hook (update_watch_filter).
+    m_.filter_access = true;
+    m_.clear_watch_access();
     m_.on_access = [this](const Access& a) {
         if (watchpoints_.empty()) return;
         for (auto& [id, w] : watchpoints_) {
@@ -79,7 +86,7 @@ int Debugger::add_breakpoint(Addr address, std::function<bool(Machine&)> conditi
     bp.address = address & 0xFFFFFF;
     bp.condition = std::move(condition);
     by_address_.emplace(bp.address, bp.id);
-    bp_filter_[(bp.address >> 1) & 0xFFFF] = true;
+    bp_filter_[(bp.address >> 1) & 0xFFFF] = 1;
     breakpoints_.emplace(bp.id, std::move(bp));
     return next_id_ - 1;
 }
@@ -99,8 +106,8 @@ bool Debugger::remove_breakpoint(int id) {
 }
 
 void Debugger::update_bp_filter() {
-    std::fill(bp_filter_.begin(), bp_filter_.end(), false);
-    for (const auto& [a, id] : by_address_) bp_filter_[(a >> 1) & 0xFFFF] = true;
+    std::fill(bp_filter_.begin(), bp_filter_.end(), 0);
+    for (const auto& [a, id] : by_address_) bp_filter_[(a >> 1) & 0xFFFF] = 1;
 }
 
 int Debugger::add_watchpoint(Addr start, Addr size, unsigned kinds, std::uint16_t mask,
@@ -113,10 +120,20 @@ int Debugger::add_watchpoint(Addr start, Addr size, unsigned kinds, std::uint16_
     w.mask = mask;
     w.condition = std::move(condition);
     watchpoints_.emplace(w.id, std::move(w));
+    update_watch_filter();
     return next_id_ - 1;
 }
 
-bool Debugger::remove_watchpoint(int id) { return watchpoints_.erase(id) > 0; }
+bool Debugger::remove_watchpoint(int id) {
+    if (!watchpoints_.erase(id)) return false;
+    update_watch_filter();
+    return true;
+}
+
+void Debugger::update_watch_filter() {
+    m_.clear_watch_access();
+    for (const auto& [id, w] : watchpoints_) m_.watch_access(w.start, std::min<Addr>(w.end, 0x1000000));
+}
 
 void Debugger::checkpoint() {
     const std::uint64_t n = m_.instructions();
@@ -150,7 +167,7 @@ void Debugger::clear_history() {
 Stop Debugger::raw_step(bool stop_at_breakpoints, bool skip_current_breakpoint) {
     const bool was_replaying = replaying_;
     if (!stop_at_breakpoints) replaying_ = true;
-    skip_bp_at_pc_ = skip_current_breakpoint;
+    m_.fetch_skip = skip_current_breakpoint;
     const std::uint64_t before = m_.instructions();
     Stop s = Stop::None;
     // Interrupt and trap entries do not count as instructions: keep going
@@ -159,22 +176,24 @@ Stop Debugger::raw_step(bool stop_at_breakpoints, bool skip_current_breakpoint) 
         s = m_.step();
         if (s != Stop::None) break;
     }
-    skip_bp_at_pc_ = false;
+    m_.fetch_skip = false;
     replaying_ = was_replaying;
     at_bp_ = s == Stop::Breakpoint;
     const std::uint64_t n = m_.instructions();
-    if (!replaying_ && n > before && (n >= next_checkpoint_ || n < checkpoint_base_)) {
-        // The newest checkpoint at or before now (after going back in time,
-        // newer ones exist).
-        auto it = checkpoints_.upper_bound(n);
-        if (it == checkpoints_.begin() || n - std::prev(it)->first >= interval_) {
-            checkpoint();
-        } else {
-            checkpoint_base_ = std::prev(it)->first;
-            next_checkpoint_ = checkpoint_base_ + interval_;
-        }
-    }
+    if (!replaying_ && n > before && (n >= next_checkpoint_ || n < checkpoint_base_)) checkpoint_due(n);
     return s;
+}
+
+void Debugger::checkpoint_due(std::uint64_t n) {
+    // The newest checkpoint at or before now (after going back in time,
+    // newer ones exist).
+    auto it = checkpoints_.upper_bound(n);
+    if (it == checkpoints_.begin() || n - std::prev(it)->first >= interval_) {
+        checkpoint();
+    } else {
+        checkpoint_base_ = std::prev(it)->first;
+        next_checkpoint_ = checkpoint_base_ + interval_;
+    }
 }
 
 StopInfo Debugger::step() {
@@ -209,7 +228,20 @@ StopInfo Debugger::run_until_cycle(std::uint64_t cycle) {
     // by its cycle limit right at a breakpoint has not checked it yet.
     bool first = at_bp_;
     while (m_.cycles() < cycle) {
-        const Stop s = raw_step(true, first);
+        Stop s = Stop::None;
+        if (first || replaying_) {
+            s = raw_step(true, first);
+        } else {
+            // raw_step(true, false), inline.
+            const std::uint64_t before = m_.instructions();
+            for (int guard = 0; guard < 64 && m_.instructions() == before; ++guard) {
+                s = m_.step();
+                if (s != Stop::None) break;
+            }
+            at_bp_ = s == Stop::Breakpoint;
+            const std::uint64_t n = m_.instructions();
+            if (n > before && (n >= next_checkpoint_ || n < checkpoint_base_)) checkpoint_due(n);
+        }
         first = false;
         if (s == Stop::Idle) {
             // Nothing will happen before the next input: let time pass.
