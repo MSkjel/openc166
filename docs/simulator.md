@@ -260,6 +260,15 @@ replays it exactly. Loading a snapshot by hand, or sending new input after
 going back, starts a new timeline: the input recorded after that point is
 dropped.
 
+## Speed
+
+| | |
+|---|---|
+| Decode cache | Decoded instructions by physical address, one cache line each; code in IRAM kept with the bytes it was decoded from |
+| Direct paths | The common forms (MOV(B), ALU, shifts, MOVBZ/MOVBS, MUL, jumps, bit operations, calls, returns, PUSH/POP, EXT sequences) without the general operand machinery; same accesses, flags and cycles (tested against the general execution on random instructions) |
+| Plain runs | `run_until_cycle` runs instructions that need no interrupt, trap, breakpoint or checkpoint check in one loop |
+| Host timers | `oc166_sim_host_tick`, `oc166_sim_host_pwm`: periodic writes and interrupt requests applied inside `run_until_cycle`, where a run to their cycle would have stopped |
+
 ## Reverse execution
 
 The debugger keeps a snapshot every `interval` instructions (20000 by
