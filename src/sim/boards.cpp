@@ -126,7 +126,7 @@ std::uint8_t Flash::peek8(Addr a) { return (*image_)[offset(a)]; }
 
 void Flash::poke8(Addr a, std::uint8_t v) {
     writable()[offset(a)] = v;
-    if (m_) m_->invalidate_code();
+    if (m_) m_->invalidate_code_at(a);
 }
 
 void Flash::write8(Addr a, std::uint8_t v) {

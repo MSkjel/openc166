@@ -411,9 +411,13 @@ public:
     // Forgets decoded instructions: a device whose contents change without
     // CPU writes (flash erase) calls it.
     void invalidate_code();
+    // Drops the cached instructions that cover byte 'a'.
+    void invalidate_code_at(Addr a);
 
     // Decoded instruction at a physical address (cached).
     std::optional<dis::Insn> decode_at(Addr a);
+    // As decode_at, without the copy: valid until the next decode; nullptr if undefined.
+    const dis::Insn* decode_ref(Addr a);
 
 private:
     friend class Cpu;
@@ -496,7 +500,7 @@ private:
         bool valid = false;
     };
     std::vector<CachedInsn> decode_cache_;
-    bool poking_ = false;         // inside poke(): invalidate_code() once at the end
+    dis::Insn uncached_;          // decode_ref() of code in IRAM or the SFRs
     void poke8_raw(Addr a, std::uint8_t v);
 
     std::vector<UnmodelledAccess> unmodelled_;

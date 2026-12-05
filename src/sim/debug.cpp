@@ -32,6 +32,7 @@ void Debugger::install() {
             skip_bp_at_pc_ = false;
             return false;
         }
+        if (!bp_filter_[(pc >> 1) & 0xFFFF]) return false;
         auto [lo, hi] = by_address_.equal_range(pc);
         for (auto it = lo; it != hi; ++it) {
             Breakpoint& bp = breakpoints_.at(it->second);
@@ -78,6 +79,7 @@ int Debugger::add_breakpoint(Addr address, std::function<bool(Machine&)> conditi
     bp.address = address & 0xFFFFFF;
     bp.condition = std::move(condition);
     by_address_.emplace(bp.address, bp.id);
+    bp_filter_[(bp.address >> 1) & 0xFFFF] = true;
     breakpoints_.emplace(bp.id, std::move(bp));
     return next_id_ - 1;
 }
@@ -92,7 +94,13 @@ bool Debugger::remove_breakpoint(int id) {
             break;
         }
     breakpoints_.erase(it);
+    update_bp_filter();
     return true;
+}
+
+void Debugger::update_bp_filter() {
+    std::fill(bp_filter_.begin(), bp_filter_.end(), false);
+    for (const auto& [a, id] : by_address_) bp_filter_[(a >> 1) & 0xFFFF] = true;
 }
 
 int Debugger::add_watchpoint(Addr start, Addr size, unsigned kinds, std::uint16_t mask,
@@ -118,6 +126,8 @@ void Debugger::checkpoint() {
         if (checkpoints_.count(n)) return;
     }
     checkpoints_[n] = m_.save();
+    checkpoint_base_ = n;
+    next_checkpoint_ = n + interval_;
     if (checkpoints_.size() > limit_) {
         // Thin out: drop every second checkpoint of the older half, keeping
         // the first (the start of the history).
@@ -152,11 +162,17 @@ Stop Debugger::raw_step(bool stop_at_breakpoints, bool skip_current_breakpoint) 
     skip_bp_at_pc_ = false;
     replaying_ = was_replaying;
     at_bp_ = s == Stop::Breakpoint;
-    if (!replaying_ && m_.instructions() > before) {
+    const std::uint64_t n = m_.instructions();
+    if (!replaying_ && n > before && (n >= next_checkpoint_ || n < checkpoint_base_)) {
         // The newest checkpoint at or before now (after going back in time,
         // newer ones exist).
-        auto it = checkpoints_.upper_bound(m_.instructions());
-        if (it == checkpoints_.begin() || m_.instructions() - std::prev(it)->first >= interval_) checkpoint();
+        auto it = checkpoints_.upper_bound(n);
+        if (it == checkpoints_.begin() || n - std::prev(it)->first >= interval_) {
+            checkpoint();
+        } else {
+            checkpoint_base_ = std::prev(it)->first;
+            next_checkpoint_ = checkpoint_base_ + interval_;
+        }
     }
     return s;
 }

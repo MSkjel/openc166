@@ -95,7 +95,10 @@ public:
     bool goto_instruction(std::uint64_t instructions);
     // A checkpoint is kept every 'interval' instructions; reverse steps
     // re-run at most that many. The oldest are thinned out beyond 'limit'.
-    void set_checkpoint_interval(std::uint64_t interval) { interval_ = interval ? interval : 1; }
+    void set_checkpoint_interval(std::uint64_t interval) {
+        interval_ = interval ? interval : 1;
+        next_checkpoint_ = 0;
+    }
     void set_checkpoint_limit(std::size_t limit) { limit_ = limit < 4 ? 4 : limit; }
     std::uint64_t history_start() const { return checkpoints_.empty() ? 0 : checkpoints_.begin()->first; }
     // Forgets the history (after the user changes state by hand, which a
@@ -115,6 +118,8 @@ private:
     Machine& m_;
     std::map<int, Breakpoint> breakpoints_;
     std::unordered_multimap<Addr, int> by_address_;
+    std::vector<bool> bp_filter_ = std::vector<bool>(0x10000);  // by (address >> 1) & 0xFFFF
+    void update_bp_filter();
     std::map<int, Watchpoint> watchpoints_;
     int next_id_ = 1;
 
@@ -126,6 +131,8 @@ private:
     std::map<std::uint64_t, Snapshot> checkpoints_;  // by instruction count
     std::uint64_t interval_ = 20000;
     std::size_t limit_ = 256;
+    // No checkpoint is due in [checkpoint_base_, next_checkpoint_).
+    std::uint64_t checkpoint_base_ = 0, next_checkpoint_ = 0;
 };
 
 // True for CALLA, CALLI, CALLR, CALLS, PCALL and TRAP.

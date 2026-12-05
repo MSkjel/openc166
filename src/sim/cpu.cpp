@@ -745,7 +745,7 @@ Stop Machine::step() {
         raise_trap(kIllina);
         return Stop::None;
     }
-    auto insn = decode_at(cur_pc_);
+    const dis::Insn* insn = decode_ref(cur_pc_);
     if (!insn) {
         const std::uint8_t b0 = peek8(cur_pc_);
         const bool protected_op = b0 == 0xA5 || b0 == 0xA7 || b0 == 0x87 || b0 == 0x97 || b0 == 0xB5 || b0 == 0xB7;

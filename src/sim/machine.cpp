@@ -233,7 +233,10 @@ std::uint16_t Machine::sfr_get(Addr a) const {
 
 void Machine::sfr_set(Addr a, std::uint16_t v) {
     if (std::uint16_t* p = sfr_slot(a & ~1u)) *p = v;
-    if (ic_index_.size() == 512 && ((a >= 0xFE00) || (a >= 0xF000 && a < 0xF200))) irq_dirty_ = true;
+    // Only the interrupt control registers decide the pending request.
+    if (ic_index_.size() == 512 && (a >= 0xFE00 || (a >= 0xF000 && a < 0xF200)) &&
+        ic_index_[a >= 0xFE00 ? 256 + (a - 0xFE00) / 2 : (a - 0xF000) / 2] >= 0)
+        irq_dirty_ = true;
 }
 
 SfrHook* Machine::hook(Addr a) {
@@ -446,9 +449,14 @@ void Machine::bus_write16(Addr a, std::uint16_t v) {
     bus_write8(a + 1, static_cast<std::uint8_t>(v >> 8));
 }
 
-void Machine::invalidate_code() {
-    if (poking_) return;
-    std::fill(decode_cache_.begin(), decode_cache_.end(), CachedInsn{});
+void Machine::invalidate_code() { std::fill(decode_cache_.begin(), decode_cache_.end(), CachedInsn{}); }
+
+void Machine::invalidate_code_at(Addr a) {
+    a &= 0xFFFFFE;
+    for (Addr x : {a, a - 2}) {
+        CachedInsn& c = decode_cache_[(x >> 1) % kDecodeCache];
+        if (c.addr == x) c.valid = false;
+    }
 }
 
 std::uint8_t Machine::read8(Addr a) {
@@ -513,14 +521,11 @@ std::uint8_t Machine::peek8(Addr a) {
 
 void Machine::poke8(Addr a, std::uint8_t v) {
     poke8_raw(a, v);
-    invalidate_code();
+    invalidate_code_at(a);
 }
 
 void Machine::poke(Addr a, const std::uint8_t* data, std::size_t size) {
-    poking_ = true;
-    for (std::size_t i = 0; i < size; ++i) poke8_raw(a + static_cast<Addr>(i), data[i]);
-    poking_ = false;
-    invalidate_code();
+    for (std::size_t i = 0; i < size; ++i) poke8(a + static_cast<Addr>(i), data[i]);
 }
 
 void Machine::poke8_raw(Addr a, std::uint8_t v) {
@@ -785,20 +790,28 @@ void Machine::load(const Snapshot& s, bool replay) {
 }
 
 std::optional<dis::Insn> Machine::decode_at(Addr a) {
+    const dis::Insn* insn = decode_ref(a);
+    if (!insn) return std::nullopt;
+    return *insn;
+}
+
+const dis::Insn* Machine::decode_ref(Addr a) {
     a &= 0xFFFFFF;
     CachedInsn& c = decode_cache_[(a >> 1) % kDecodeCache];
-    if (c.valid && c.addr == a) return c.insn;
+    if (c.valid && c.addr == a) return &c.insn;
     std::uint8_t b[4];
     for (int i = 0; i < 4; ++i) b[i] = peek8((a & 0xFF0000) | ((a + static_cast<Addr>(i)) & 0xFFFF));
     auto insn = dis::decode(b, 4, board_.cpu);
-    if (!insn) return std::nullopt;
+    if (!insn) return nullptr;
     // Only cache code outside RAM and SFRs, where writes are rare.
-    if (!(a >= 0xF000 && a <= 0xFFFF)) {
-        c.addr = a;
-        c.insn = *insn;
-        c.valid = true;
+    if (a >= 0xF000 && a <= 0xFFFF) {
+        uncached_ = *insn;
+        return &uncached_;
     }
-    return insn;
+    c.addr = a;
+    c.insn = *insn;
+    c.valid = true;
+    return &c.insn;
 }
 
 const char* stop_name(Stop s) {
