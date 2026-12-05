@@ -96,7 +96,9 @@ private:
 // period (mode 3 sets the output on the match and clears it when the timer
 // overflows). Matches are exact events on the clock. Capture modes latch
 // the timer into CCx on an input edge given by input_edge().
-// Double-register compare mode is not modelled.
+// Double-register compare mode: a bank 2 channel (CC8..CC15, CC24..CC31) in
+// mode 0 whose bank 1 partner (CC0..CC7, CC16..CC23) is in mode 1 toggles the
+// partner's output as well (UM Table 15-6).
 class Capcom final : public Device {
 public:
     std::string name() const override { return "CAPCOM"; }
@@ -131,10 +133,12 @@ private:
     void schedule_timer_channels(Machine& m, int timer);
     int mode(const Machine& m, int ch) const;   // CCMODx, 0..7
     int timer_of(const Machine& m, int ch) const;  // 0..3
+    int toggled_pin(Machine& m, int ch, int md);
     std::array<Timer, 4> t_{};  // T0, T1, T7, T8
     std::uint32_t outputs_ = 0;
     std::uint32_t matched_this_period_ = 0;  // modes 2 and 3
     std::array<std::uint64_t, 32> matches_{};
+    std::array<std::uint64_t, 32> toggled_at_{};  // cycle of an output's last toggle (set in reset())
 };
 
 // The 10-bit A/D converter: single or continuous conversion of one

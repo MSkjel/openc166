@@ -412,6 +412,7 @@ void Capcom::reset(bool) {
     t_ = {};
     outputs_ = 0;
     matched_this_period_ = 0;
+    toggled_at_.fill(~std::uint64_t{0});
 }
 
 void Capcom::event(Machine& m, std::uint32_t tag) {
@@ -420,7 +421,8 @@ void Capcom::event(Machine& m, std::uint32_t tag) {
         const int md = mode(m, ch);
         if (md < 4) return;
         ++matches_[static_cast<std::size_t>(ch)];
-        if (md == 5) outputs_ ^= 1u << ch;
+        const int pin = toggled_pin(m, ch, md);
+        if (pin >= 0) outputs_ ^= 1u << pin;
         if (md == 7) outputs_ |= 1u << ch;
         if (md >= 6) matched_this_period_ |= 1u << ch;
         set_ir(m, cc_ic(ch));
@@ -448,6 +450,21 @@ void Capcom::event(Machine& m, std::uint32_t tag) {
     schedule_overflow(m, i);
 }
 
+// The output a compare match of channel 'ch' (in mode 'md') toggles, or -1. Mode 1 toggles the channel's own
+// output. In double-register compare mode (UM Table 15-6, pp. 15-19/20), a bank 2 register (CC8..CC15,
+// CC24..CC31) in mode 0 whose bank 1 partner (eight below) is in mode 1 toggles the partner's output too; when
+// both registers of the pair match at once the output toggles only once.
+int Capcom::toggled_pin(Machine& m, int ch, int md) {
+    int pin = -1;
+    if (md == 5) pin = ch;
+    else if (md == 4 && (ch & 8) && mode(m, ch - 8) == 5) pin = ch - 8;
+    if (pin < 0 || (pin & 8)) return pin;
+    auto& at = toggled_at_[static_cast<std::size_t>(pin)];
+    if (at == m.cycles()) return -1;
+    at = m.cycles();
+    return pin;
+}
+
 void Capcom::input_edge(Machine& m, int ch, bool rising) {
     if (ch < 0 || ch > 31) return;
     const int md = mode(m, ch);
@@ -462,6 +479,7 @@ void Capcom::save(StateWriter& w) const {
     w.put(outputs_);
     w.put(matched_this_period_);
     w.put(matches_);
+    w.put(toggled_at_);
 }
 
 void Capcom::load(StateReader& r) {
@@ -469,6 +487,7 @@ void Capcom::load(StateReader& r) {
     r.get(outputs_);
     r.get(matched_this_period_);
     r.get(matches_);
+    r.get(toggled_at_);
 }
 
 // ---- ADC -------------------------------------------------------------------

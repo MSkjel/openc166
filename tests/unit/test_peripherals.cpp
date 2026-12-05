@@ -229,6 +229,49 @@ TEST_CASE("CAPCOM: compare mode 2 matches once per period, mode 3 drives the out
     CHECK(cc->matches(2) <= before + 1);
 }
 
+TEST_CASE("CAPCOM: double-register compare mode") {
+    // CC4 mode 1 and CC12 mode 0 (T1): both toggle CC4's output; CC12's own output stays.
+    auto m = idle_machine();
+    auto* cc = m->find_device<Capcom>();
+    m->write16(0xFE52, 0);       // T1
+    m->write16(0xFE88, 100);     // CC4
+    m->write16(0xFE98, 200);     // CC12
+    m->write16(0xFF54, 0x000D);  // CCM1: CC4 mode 1, T1
+    m->write16(0xFF58, 0x000C);  // CCM3: CC12 mode 0, T1
+    m->write16(0xFF50, 0x4000);  // T1 runs at fCPU / 8
+    while (cc->value(*m, 1) < 150) m->run(1);
+    CHECK(cc->output(4));
+    while (cc->value(*m, 1) < 250) m->run(1);
+    CHECK(cc->matches(12) == 1);
+    CHECK(!cc->output(4));
+    CHECK(!cc->output(12));
+    // Both registers matching at once toggle the pin once.
+    m->write16(0xFE88, 300);
+    m->write16(0xFE98, 300);
+    while (cc->value(*m, 1) < 350) m->run(1);
+    CHECK(cc->matches(4) == 2);
+    CHECK(cc->matches(12) == 2);
+    CHECK(cc->output(4));
+    // With CC12 in mode 1 the pair is off: each register drives its own output.
+    m->write16(0xFF58, 0x000D);
+    m->write16(0xFE98, 400);
+    while (cc->value(*m, 1) < 450) m->run(1);
+    CHECK(cc->output(4));
+    CHECK(cc->output(12));
+    // CAPCOM2: CC16 mode 1 and CC24 mode 0 (T8).
+    m->write16(0xF052, 0);       // T8
+    m->write16(0xFE60, 100);     // CC16
+    m->write16(0xFE70, 200);     // CC24
+    m->write16(0xFF22, 0x000D);  // CCM4: CC16 mode 1, T8
+    m->write16(0xFF26, 0x000C);  // CCM6: CC24 mode 0, T8
+    m->write16(0xFF20, 0x4000);  // T8 runs at fCPU / 8
+    while (cc->value(*m, 3) < 150) m->run(1);
+    CHECK(cc->output(16));
+    while (cc->value(*m, 3) < 250) m->run(1);
+    CHECK(!cc->output(16));
+    CHECK(cc->matches(24) == 1);
+}
+
 TEST_CASE("CAPCOM: capture latches the timer on an input edge") {
     auto m = idle_machine();
     auto* cc = m->find_device<Capcom>();
