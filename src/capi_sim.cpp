@@ -402,6 +402,12 @@ int oc166_sim_capcom_output(const oc166_sim* s, int ch) {
     return cc ? (cc->output(ch) ? 1 : 0) : -1;
 }
 
+int oc166_sim_bus_waits(oc166_sim* s, int on) {
+    if (!s) return -1;
+    s->machine->bus_waits = on != 0;
+    return 0;
+}
+
 int oc166_sim_pin(oc166_sim* s, int port, int bit, int level) {
     return guarded([&] {
         if (!s) return -1;

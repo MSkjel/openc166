@@ -378,6 +378,8 @@ public:
     // (breakpoints). Keep it cheap.
     std::function<bool(Addr pc)> on_fetch;
     bool stop_on_unmodelled = false;
+    // Data accesses take bus cycles (XBUS, BUSCONx); off: every access is free.
+    bool bus_waits = false;
     bool stop_on_undefined = false;
     // Unmodelled accesses, each address reported once.
     const std::vector<UnmodelledAccess>& unmodelled() const { return unmodelled_; }
@@ -426,6 +428,7 @@ private:
     // Bus routing.
     Device* external_device(Addr a, int* cs);
     bool internal(Addr a, Region** region);
+    void bus_wait(Addr a, unsigned size);
     std::uint8_t bus_read8(Addr a);
     void bus_write8(Addr a, std::uint8_t v);
     std::uint16_t bus_read16(Addr a);

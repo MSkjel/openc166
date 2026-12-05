@@ -520,6 +520,10 @@ OC166_API int oc166_sim_capcom_output(const oc166_sim *s, int ch);
  * P8), T0IN (P3.0), T7IN (P2.15) and CAPIN (P3.2). The first call for a pin
  * sets its level without an edge. Returns 0, or -1. */
 OC166_API int oc166_sim_pin(oc166_sim *s, int port, int bit, int level);
+/* Bus timing of data accesses (off by default): XBUS +2 cycles, external chip selects as BUSCONx gives
+ * them (demultiplexed 2 / multiplexed 3 states, + wait states, + tristate; two cycles for a word on an
+ * 8-bit bus). Code fetches stay at 2 cycles per word. */
+OC166_API int oc166_sim_bus_waits(oc166_sim *s, int on);
 /* SSC in slave mode: the master clocks one word 'in' now. Returns the word
  * the SSC shifted out (all ones when SSCTB had nothing), or -1. */
 OC166_API int oc166_sim_ssc_slave(oc166_sim *s, uint16_t in);

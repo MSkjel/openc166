@@ -459,7 +459,25 @@ void Machine::invalidate_code_at(Addr a) {
     }
 }
 
+// Extra cycles of a data access outside the SFRs and IRAM (approximate).
+void Machine::bus_wait(Addr a, unsigned size) {
+    a &= 0xFFFFFF;
+    if (a >= 0xF000 && a <= 0xFFFF) return;
+    Region* r = nullptr;
+    if (internal(a, &r)) {
+        cycles_ += 2;
+        return;
+    }
+    int cs = 0;
+    external_device(a, &cs);
+    const std::uint16_t b = sfr_get(cs == 0 ? reg::BUSCON0 : static_cast<Addr>(reg::BUSCON1 + 2 * (cs - 1)));
+    const unsigned btyp = (b >> 6) & 3;
+    const unsigned states = ((btyp & 1) ? 3u : 2u) + (15u - (b & 15u)) + ((b & 0x20) ? 0u : 1u);
+    cycles_ += states * ((btyp & 2) ? 1u : size);
+}
+
 std::uint8_t Machine::read8(Addr a) {
+    if (bus_waits) bus_wait(a, 1);
     const std::uint8_t v = bus_read8(a);
     if (on_access) on_access({AccessKind::Read, a & 0xFFFFFF, 1, v, 0});
     return v;
@@ -467,6 +485,7 @@ std::uint8_t Machine::read8(Addr a) {
 
 std::uint16_t Machine::read16(Addr a) {
     a &= 0xFFFFFF;
+    if (bus_waits) bus_wait(a, 2);
     std::uint16_t v;
     if ((a >= 0xFE00 && a <= 0xFFFF) || (a >= 0xF000 && a < 0xF200))
         v = sfr_read(a);  // one access, so read side effects happen once
@@ -478,6 +497,7 @@ std::uint16_t Machine::read16(Addr a) {
 
 void Machine::write8(Addr a, std::uint8_t v) {
     a &= 0xFFFFFF;
+    if (bus_waits) bus_wait(a, 1);
     const std::uint8_t old = on_access ? peek8(a) : 0;
     bus_write8(a, v);
     CachedInsn& c = decode_cache_[(a >> 1) % kDecodeCache];
@@ -489,6 +509,7 @@ void Machine::write8(Addr a, std::uint8_t v) {
 
 void Machine::write16(Addr a, std::uint16_t v) {
     a &= 0xFFFFFF;
+    if (bus_waits) bus_wait(a, 2);
     const std::uint16_t old = on_access ? peek16(a) : 0;
     if ((a >= 0xFE00 && a <= 0xFFFF) || (a >= 0xF000 && a < 0xF200)) {
         sfr_write(a, v, 0xFFFF);
