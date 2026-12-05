@@ -536,6 +536,47 @@ TEST_CASE("sim: remaps drop the decoded code, the running instruction keeps its 
     CHECK(m->cycles() == 4 + 299 * 10 + 8 + 4);  // and the first DONE jump
 }
 
+TEST_CASE("sim: the execution profile counts instructions and their cycles per word") {
+    // 0: MOV R1, #3 (2 bytes), 2: SUB R1, #1, 4: JMPR cc_NZ, 2 (taken twice: 4
+    // cycles, then 2), 6: DONE.
+    for (const bool steps : {true, false}) {
+        auto m = load("MOV R1, #3\nL: SUB R1, #1\nJMPR cc_NZ, L");
+        m->set_exec_profile(2, 6);  // SUB, JMPR and DONE
+        if (steps)
+            finish(*m);
+        else
+            m->run_to(~std::uint64_t{0}, 1 + 3 * 2 + 1);
+        const auto& p = m->exec_profile();
+        REQUIRE(p.size() == 3);
+        CHECK(m->exec_profile_start() == 2);
+        CHECK(p[0].count == 3);
+        CHECK(p[0].cycles == 6);
+        CHECK(p[1].count == 3);
+        CHECK(p[1].cycles == 4 + 4 + 2);
+        CHECK(p[2].count == 1);
+        CHECK(p[2].cycles == 4);
+        m->set_exec_profile(0, 0);
+        CHECK(m->exec_profile().empty());
+        m->step();
+        CHECK(m->exec_profile().empty());
+    }
+}
+
+TEST_CASE("sim: the execution profile includes bus wait states") {
+    // A word read from the ROM on CS0: 4 cycles and the bus cycles BUSCON0
+    // gives it.
+    auto m = load("NOP\nMOV R4, 2000H", "DATA0 SECTION DATA AT 2000H\nDW 1234H\nDATA0 ENDS");
+    m->bus_waits = true;
+    m->set_exec_profile(0, 0x10);
+    m->step();
+    const std::uint64_t c0 = m->cycles();
+    m->step();
+    const auto& p = m->exec_profile();
+    CHECK(p[1].count == 1);
+    CHECK(p[1].cycles == m->cycles() - c0);
+    CHECK(p[1].cycles > 4);
+}
+
 TEST_CASE("sim: data read from ROM directly sees a poke") {
     // The read goes to the ROM's 256-byte block directly; a poke copies the
     // image's page (snapshots share it), so the block is mapped again.

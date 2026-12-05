@@ -250,6 +250,8 @@ _declare("oc166_sim_serial_receive_baud", _size, _p, _u8p, ctypes.POINTER(_u32),
 _declare("oc166_sim_serial_line_low", _int, _p, _u64)
 _declare("oc166_sim_serial_frame_cycles", _u64, _p)
 _declare("oc166_sim_set_adc", _int, _p, _int, _u16)
+_declare("oc166_sim_profile", _int, _p, _u32, _u32)
+_declare("oc166_sim_profile_read", _size, _p, ctypes.POINTER(_u64), ctypes.POINTER(_u64), _size)
 _declare("oc166_sim_capcom_edge", _int, _p, _int, _int)
 _declare("oc166_sim_capcom_output", _int, _p, _int)
 _declare("oc166_sim_set_ssc_handler", _int, _p, SSC_FN, ctypes.c_void_p)

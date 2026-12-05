@@ -236,6 +236,25 @@ class SimulatorTest(unittest.TestCase):
         self.assertEqual(s.symbols.line_at(s.pc).line, 13)
         self.assertIn("prog.a66:13", s.where())
 
+    def test_profile(self):
+        s = self.s
+        s.profile(0, 0x100)
+        c0 = s.cycles
+        s.break_at("DONE")
+        s.cont(10000)
+        count, cycles = s.profile_counts()
+        self.assertEqual(len(count), 0x80)
+        at = s.symbols.by_name
+        self.assertEqual(count[at["START"] >> 1], 1)
+        self.assertEqual(count[at["AFTER"] >> 1], 10)
+        self.assertEqual(count[at["SUB1"] >> 1], 10)
+        self.assertEqual(count[at["DONE"] >> 1], 0)
+        self.assertEqual(sum(cycles), s.cycles - c0)
+        s.profile(0, 0)
+        self.assertEqual(len(s.profile_counts()[0]), 0)
+        with self.assertRaises(sim.SimulatorError):
+            s.profile(1, 2)
+
     def test_watch_and_reverse(self):
         s = self.s
         s.break_at("AFTER", condition=lambda m: m.r[4] == 16)

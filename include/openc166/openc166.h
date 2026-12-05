@@ -528,6 +528,15 @@ OC166_API int oc166_sim_pin(oc166_sim *s, int port, int bit, int level);
  * them (demultiplexed 2 / multiplexed 3 states, + wait states, + tristate; two cycles for a word on an
  * 8-bit bus). Code fetches stay at 2 cycles per word. */
 OC166_API int oc166_sim_bus_waits(oc166_sim *s, int on);
+/* Execution profile of the code in 'size' bytes from 'address': per
+ * instruction word, the instructions started there and the cycles they took
+ * (bus wait states and a taken branch's extra cycles included, interrupt
+ * and trap entries not). Starts from zero; 'size' 0 turns it off. Snapshot
+ * loads and replays (goto, reverse steps) add to it. Returns 0, or -1. */
+OC166_API int oc166_sim_profile(oc166_sim *s, uint32_t address, uint32_t size);
+/* Copies up to 'words' entries of the profile, from its first word, to
+ * 'count' and 'cycles' (either may be NULL). Returns the number copied. */
+OC166_API size_t oc166_sim_profile_read(const oc166_sim *s, uint64_t *count, uint64_t *cycles, size_t words);
 /* SSC in slave mode: the master clocks one word 'in' now. Returns the word
  * the SSC shifted out (all ones when SSCTB had nothing), or -1. */
 OC166_API int oc166_sim_ssc_slave(oc166_sim *s, uint16_t in);

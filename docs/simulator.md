@@ -241,6 +241,10 @@ functions for both, and code runs from it only with a `peek`.
   data access outside IRAM and the SFRs costs its bus cycles (XBUS +2,
   external chip selects as BUSCONx gives them). Peripherals schedule events
   on this clock; nothing reads host time, so runs are reproducible.
+- Execution profile (`oc166_sim_profile`, `Simulator.profile`): per
+  instruction word of a code range, the instructions started there and the
+  cycles they took (bus wait states and taken branches included, interrupt
+  entries not). Exact counts, for coverage or a compiler's sample profile.
 - Every SFR without a model is plain storage, and its first read and first
   write are logged with the PC. `stop_on_unmodelled` stops there.
 

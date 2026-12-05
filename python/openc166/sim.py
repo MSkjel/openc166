@@ -24,6 +24,7 @@ for watchpoints an SFR or bit name such as "S0TBUF" or "PSW.Z".
 
 from __future__ import annotations
 
+import array
 import csv
 import ctypes
 import json
@@ -841,6 +842,24 @@ class Simulator:
         """The 10-bit value A/D channel 'channel' converts to."""
         if _lib.oc166_sim_set_adc(self._h, channel, value & 0x3FF) != 0:
             raise SimulatorError("this board has no ADC channel {}".format(channel))
+
+    def profile(self, address: int, size: int) -> None:
+        """Counts, per instruction word of the 'size' bytes from 'address',
+        the instructions started there and the cycles they took (bus wait
+        states and taken branches included, interrupt entries not), from
+        zero; 'size' 0 turns it off. Snapshot loads and replays add to it."""
+        if _lib.oc166_sim_profile(self._h, address, size) != 0:
+            raise SimulatorError("bad profile range {:06X}+{:X}".format(address, size))
+
+    def profile_counts(self) -> Tuple["array.array[int]", "array.array[int]"]:
+        """(instructions, cycles) per word of the profiled range."""
+        n = _lib.oc166_sim_profile_read(self._h, None, None, 1 << 23)
+        count, cycles = array.array("Q", bytes(8 * n)), array.array("Q", bytes(8 * n))
+        a, _ = count.buffer_info()
+        b, _ = cycles.buffer_info()
+        P = ctypes.POINTER(ctypes.c_uint64)
+        _lib.oc166_sim_profile_read(self._h, ctypes.cast(a, P), ctypes.cast(b, P), n)
+        return count, cycles
 
     def capcom_edge(self, channel: int, rising: bool) -> None:
         """An edge on CAPCOM channel 'channel's input (crank, cam, ...): in a

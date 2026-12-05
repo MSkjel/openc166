@@ -416,6 +416,25 @@ int oc166_sim_bus_waits(oc166_sim* s, int on) {
     return 0;
 }
 
+int oc166_sim_profile(oc166_sim* s, uint32_t address, uint32_t size) {
+    return guarded([&] {
+        if (!s || (address & 1) || size > (1u << 24) || address > (1u << 24) - size) return -1;
+        s->machine->set_exec_profile(address, size);
+        return 0;
+    });
+}
+
+size_t oc166_sim_profile_read(const oc166_sim* s, uint64_t* count, uint64_t* cycles, size_t words) {
+    if (!s) return 0;
+    const auto& p = s->machine->exec_profile();
+    const size_t n = std::min(words, p.size());
+    for (size_t i = 0; i < n; ++i) {
+        if (count) count[i] = p[i].count;
+        if (cycles) cycles[i] = p[i].cycles;
+    }
+    return n;
+}
+
 int oc166_sim_pin(oc166_sim* s, int port, int bit, int level) {
     return guarded([&] {
         if (!s) return -1;

@@ -580,6 +580,19 @@ public:
     bool stop_on_unmodelled = false;
     // Data accesses take bus cycles (XBUS, BUSCONx); off: every access is free.
     bool bus_waits = false;
+    // Execution profile of the code in [start, start + size) (start even):
+    // per instruction word, the instructions started there and the cycles
+    // they took (bus wait states and a taken branch's extra cycles
+    // included, interrupt and trap entries not). Starts from zero; size 0
+    // turns it off. Not in snapshots: a load or a replay adds to it.
+    struct ExecCount {
+        std::uint64_t count = 0;
+        std::uint64_t cycles = 0;
+    };
+    void set_exec_profile(Addr start, Addr size);
+    Addr exec_profile_start() const { return prof_start_; }
+    // By (address - start) / 2; empty while off.
+    const std::vector<ExecCount>& exec_profile() const { return prof_; }
     // The direct implementations of the common forms (off: all through the
     // general execution; for tests, which compare the two).
     void set_fast_paths(bool on);
@@ -770,6 +783,19 @@ private:
     Stop stop_pending_ = Stop::None;
     bool stop_requested_ = false;
     Addr cur_pc_ = 0;
+
+    // Execution profile (set_exec_profile); prof_bytes_ 0 while off.
+    std::vector<ExecCount> prof_;
+    Addr prof_start_ = 0;
+    Addr prof_bytes_ = 0;
+    void count_exec(Addr pc, std::uint64_t cycles_before) {
+        const Addr off = pc - prof_start_;
+        if (off < prof_bytes_) {
+            ExecCount& e = prof_[off >> 1];
+            ++e.count;
+            e.cycles += cycles_ - cycles_before;
+        }
+    }
 
     // Interrupts.
     bool irq_dirty_ = true;

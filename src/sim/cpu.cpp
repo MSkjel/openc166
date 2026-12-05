@@ -1267,6 +1267,13 @@ void Machine::classify(Decoded& d, const dis::Insn& in) const {
     }
 }
 
+void Machine::set_exec_profile(Addr start, Addr size) {
+    prof_start_ = start & ~Addr{1};
+    prof_bytes_ = size & ~Addr{1};
+    prof_.assign(prof_bytes_ >> 1, ExecCount{});
+    prof_.shrink_to_fit();
+}
+
 void Machine::set_fast_paths(bool on) {
     fast_paths_ = on;
     forget_all_code();  // classified with the other setting
@@ -1329,7 +1336,10 @@ Stop Machine::step() {
         ++instructions_;
         return stop_pending_;
     }
+    const Addr at = cur_pc_;
+    const std::uint64_t c0 = cycles_;
     kHandlers[d->handler](*this, *d);
+    count_exec(at, c0);
     return stop_pending_;
 }
 
@@ -1354,7 +1364,9 @@ Stop Machine::run_to(std::uint64_t cycle, std::uint64_t instructions) {
         if (!d || (d->flags & Decoded::kBp)) break;  // undefined, a possible breakpoint
         cur_pc_ = pc_now;
         stop_pending_ = Stop::None;
+        const std::uint64_t c0 = cycles_;
         kHandlers[d->handler](*this, *d);
+        count_exec(pc_now, c0);
         if (stop_pending_ != Stop::None) return stop_pending_;
     }
     return Stop::None;
