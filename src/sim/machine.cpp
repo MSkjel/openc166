@@ -6,6 +6,7 @@
 #include "sim/boards.hpp"
 
 #include <algorithm>
+#include <cstring>
 #include <cstdio>
 #include <stdexcept>
 
@@ -373,6 +374,7 @@ Device* Machine::route(Addr a, int* cs) {
 void Machine::watch_access(Addr start, Addr end) {
     if (end <= start) return;
     for (Addr p = (start & 0xFFFFFF) >> 8; p <= ((end - 1) & 0xFFFFFF) >> 8; ++p) watch_pages_[p] = 1;
+    ++watch_gen_;
 }
 
 bool Machine::internal(Addr a, Region** region) {
@@ -468,7 +470,7 @@ void Machine::invalidate_code_at(Addr a) {
     a &= 0xFFFFFE;
     for (Addr x : {a, a - 2}) {
         CachedInsn& c = decode_cache_[(x >> 1) % kDecodeCache];
-        if (c.addr == x) c.valid = false;
+        if (c.d.addr == x) c.d.addr = kNoCode;
     }
 }
 
@@ -529,9 +531,9 @@ void Machine::write8_full(Addr a, std::uint8_t v) {
         if (bus_waits) bus_wait(a, 1);
         bus_write8(a, v);
         CachedInsn& c = decode_cache_[(a >> 1) % kDecodeCache];
-        if (c.addr == (a & ~1u)) c.valid = false;
+        if (c.d.addr == (a & ~1u)) c.d.addr = kNoCode;
         CachedInsn& c2 = decode_cache_[((a >> 1) - 1) % kDecodeCache];
-        if (c2.addr == (a & ~1u) - 2) c2.valid = false;
+        if (c2.d.addr == (a & ~1u) - 2) c2.d.addr = kNoCode;
     }
     if (hooked) on_access({AccessKind::Write, a, 1, v, old});
 }
@@ -553,7 +555,7 @@ void Machine::write16_full(Addr a, std::uint16_t v) {
         bus_write16(a, v);
         for (Addr x : {a, a - 2, a + 2}) {
             CachedInsn& c = decode_cache_[(x >> 1) % kDecodeCache];
-            if (c.addr == (x & ~1u)) c.valid = false;
+            if (c.d.addr == (x & ~1u)) c.d.addr = kNoCode;
         }
     }
     if (hooked) on_access({AccessKind::Write, a, 2, v, old});
@@ -870,16 +872,25 @@ const dis::Insn* Machine::decode_ref(Addr a) {
 const Machine::Decoded* Machine::decode_miss(Addr a) {
     CachedInsn& c = decode_cache_[(a >> 1) % kDecodeCache];
     std::uint8_t b[4];
-    for (int i = 0; i < 4; ++i) b[i] = peek8((a & 0xFF0000) | ((a + static_cast<Addr>(i)) & 0xFFFF));
+    IramInsn* e = nullptr;
+    if (a >= iram_lo_ && a + 4 <= 0xFE00) {
+        e = &iram_code_[(a - 0xF000) >> 1];
+        std::memcpy(b, &iram_[a - 0xF000], 4);  // as peek8
+        if (e->d.addr == a && std::memcmp(&e->raw, b, 4) == 0) return &e->d;
+    } else {
+        for (int i = 0; i < 4; ++i) b[i] = peek8((a & 0xFF0000) | ((a + static_cast<Addr>(i)) & 0xFFFF));
+    }
     auto insn = dis::decode(b, 4, board_.cpu);
     if (!insn) return nullptr;
-    // Only cache code outside RAM and SFRs, where writes are rare.
-    Decoded& d = (a >= 0xF000 && a <= 0xFFFF) ? uncached_ : c.d;
+    // The cache by address holds code outside RAM and SFRs, where writes are rare (and drop it).
+    Decoded& d = e ? e->d : (a >= 0xF000 && a <= 0xFFFF) ? uncached_ : c.d;
     d.insn = *insn;
     classify(d);
-    if (&d == &c.d) {
-        c.addr = a;
-        c.valid = true;
+    if (e) {
+        std::memcpy(&e->raw, b, 4);
+        e->d.addr = a;
+    } else if (&d == &c.d) {
+        c.d.addr = a;
     }
     return &d;
 }

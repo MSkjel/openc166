@@ -131,13 +131,22 @@ class Ram final : public Device {
 public:
     Ram(std::string name, std::size_t size, Addr mask) : name_(std::move(name)), mem_(size, 0), mask_(mask) {}
     std::string name() const override { return name_; }
-    std::uint8_t read8(Addr a) override { return mem_[(a & mask_) % mem_.size()]; }
-    void write8(Addr a, std::uint8_t v) override { mem_[(a & mask_) % mem_.size()] = v; }
+    std::uint8_t read8(Addr a) override { return mem_[index(a)]; }
+    void write8(Addr a, std::uint8_t v) override { mem_[index(a)] = v; }
+    std::uint16_t read16(Addr a) override { return static_cast<std::uint16_t>(mem_[index(a)] | (mem_[index(a + 1)] << 8)); }
+    void write16(Addr a, std::uint16_t v) override {
+        mem_[index(a)] = static_cast<std::uint8_t>(v);
+        mem_[index(a + 1)] = static_cast<std::uint8_t>(v >> 8);
+    }
     void save(StateWriter& w) const override { w.bytes(mem_); }
     void load(StateReader& r) override { r.bytes(mem_); }
     std::vector<std::uint8_t>& memory() { return mem_; }
 
 private:
+    std::size_t index(Addr a) const {
+        const std::size_t n = mem_.size();
+        return (n & (n - 1)) == 0 ? (a & mask_) & (n - 1) : (a & mask_) % n;
+    }
     std::string name_;
     std::vector<std::uint8_t> mem_;
     Addr mask_;
@@ -421,14 +430,27 @@ public:
     // filter_access set, only for the ranges given by watch_access().
     std::function<void(const Access&)> on_access;
     bool filter_access = false;
-    void clear_watch_access() { std::fill(watch_pages_.begin(), watch_pages_.end(), 0); }
+    void clear_watch_access() {
+        std::fill(watch_pages_.begin(), watch_pages_.end(), 0);
+        ++watch_gen_;
+    }
     void watch_access(Addr start, Addr end);
     // Called before each instruction while set; return true to stop
     // (breakpoints). Keep it cheap. With fetch_filter set, only where
     // fetch_filter[(pc >> 1) & 0xFFFF] is not 0, or while fetch_skip is set.
     std::function<bool(Addr pc)> on_fetch;
     const std::uint8_t* fetch_filter = nullptr;
+    // Optional, with fetch_filter: fetch_filter[i] is looked at only where
+    // fetch_page_filter[i >> 7] is not 0.
+    const std::uint8_t* fetch_page_filter = nullptr;
     bool fetch_skip = false;
+    // on_fetch is to be called at 'pc'.
+    bool fetch_hook(Addr pc) const {
+        if (!on_fetch) return false;
+        if (fetch_skip || !fetch_filter) return true;
+        const std::size_t i = (pc >> 1) & 0xFFFF;
+        return (!fetch_page_filter || fetch_page_filter[i >> 7]) && fetch_filter[i];
+    }
     bool stop_on_unmodelled = false;
     // Data accesses take bus cycles (XBUS, BUSCONx); off: every access is free.
     bool bus_waits = false;
@@ -485,11 +507,12 @@ public:
 
     // A decoded instruction with what the core needs to run it.
     struct Decoded {
-        dis::Insn insn;
         std::uint8_t op = 0;  // the core's operation (cpu.cpp)
         bool byte = false;    // operates on bytes
         bool seq = false;     // starts an EXT or ATOMIC sequence
         std::uint8_t fast = 0;  // a form run_fast() implements (cpu.cpp), 0: none
+        Addr addr = 0xFFFFFFFF;  // in the decode cache: the address, or kNoCode (empty)
+        dis::Insn insn;
     };
 
 private:
@@ -503,6 +526,10 @@ private:
     // Runs the decoded instruction at the PC if it is one of the common
     // forms with a direct implementation; false (nothing done) otherwise.
     bool run_fast(const Decoded& d);
+    template <bool Byte>
+    bool run_fast_w(const Decoded& d, std::uint8_t* bank);
+    // The register bank for run_fast: in IRAM, no watchpoint over it; else nullptr.
+    std::uint8_t* fast_bank();
 
     // Bus routing.
     Device* external_device(Addr a, int* cs);
@@ -535,6 +562,7 @@ private:
         return watch_pages_[a >> 8] || watch_pages_[((a + size - 1) & 0xFFFFFF) >> 8];
     }
     bool access_hook(Addr a, unsigned size) const { return on_access && (!filter_access || watched(a, size)); }
+    bool psw_hook() const { return on_access && (!filter_access || watch_pages_[reg::PSW >> 8]); }
     bool in_iram(Addr a, unsigned size) const { return a >= iram_lo_ && a + size <= 0xFE00; }
 
     void install_core_hooks();
@@ -590,6 +618,7 @@ private:
     std::uint32_t route_gen_ = 1;
     bool route_cacheable_ = true;  // every on-chip region covers whole pages
     std::vector<std::uint8_t> watch_pages_;  // by address >> 8: a watchpoint covers part of it
+    std::uint32_t watch_gen_ = 0;            // counts changes of watch_pages_
 
     // Watchdog: the counter is computed from the cycle count.
     bool wdt_enabled_ = true;
@@ -614,18 +643,25 @@ private:
     }
 
     // Decode cache by physical address; cleared on writes to cached code.
-    struct CachedInsn {
-        Addr addr = 0xFFFFFFFF;
+    // One cache line each.
+    struct alignas(64) CachedInsn {
         Decoded d;
-        bool valid = false;
     };
+    static_assert(sizeof(CachedInsn) == 64);
+    static constexpr Addr kNoCode = 0xFFFFFFFF;
     std::vector<CachedInsn> decode_cache_;
-    Decoded uncached_;            // decode_fast() of code in IRAM or the SFRs
+    // Code in IRAM, by word from 0F000H: kept with the four bytes it was decoded from, used while they are unchanged.
+    struct IramInsn {
+        Decoded d;
+        std::uint32_t raw = 0;
+    };
+    std::vector<IramInsn> iram_code_ = std::vector<IramInsn>(0x800);
+    Decoded uncached_;            // decode_fast() of code in the SFRs
     static constexpr std::size_t kDecodeCache = 1 << 17;
     const Decoded* decode_fast(Addr a) {
         a &= 0xFFFFFF;
         const CachedInsn& c = decode_cache_[(a >> 1) % kDecodeCache];
-        if (c.valid && c.addr == a) return &c.d;
+        if (c.d.addr == a) return &c.d;
         return decode_miss(a);
     }
     const Decoded* decode_miss(Addr a);

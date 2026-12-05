@@ -111,7 +111,10 @@ private:
         Read, Unlock1, Unlock2, Autoselect, ProgramSetup, Erase1, Erase2, Erase3, EraseSectors, Busy,
     };
     enum class Op : std::uint8_t { None, Program, EraseSectors, EraseChip };
-    std::uint32_t offset(Addr a) const { return (a & mask_) % static_cast<std::uint32_t>(image_->size()); }
+    std::uint32_t offset(Addr a) const {
+        const auto n = static_cast<std::uint32_t>(image_->size());
+        return (n & (n - 1)) == 0 ? (a & mask_) & (n - 1) : (a & mask_) % n;
+    }
     std::uint32_t command_address(Addr a) const;
     int sector_of(std::uint32_t offset) const;
     std::uint16_t array16(std::uint32_t off) const;

@@ -24,6 +24,7 @@ Debugger::~Debugger() {
     m_.on_access = nullptr;
     m_.on_fetch = nullptr;
     m_.fetch_filter = nullptr;
+    m_.fetch_page_filter = nullptr;
     m_.filter_access = false;
 }
 
@@ -31,6 +32,7 @@ void Debugger::install() {
     // Only fetches at a possible breakpoint address reach the hook (or the
     // first one after a resume, which may skip its breakpoint).
     m_.fetch_filter = bp_filter_.data();
+    m_.fetch_page_filter = bp_pages_.data();
     m_.on_fetch = [this](Addr pc) {
         if (replaying_ || by_address_.empty()) return false;
         if (m_.fetch_skip) {
@@ -87,6 +89,7 @@ int Debugger::add_breakpoint(Addr address, std::function<bool(Machine&)> conditi
     bp.condition = std::move(condition);
     by_address_.emplace(bp.address, bp.id);
     bp_filter_[(bp.address >> 1) & 0xFFFF] = 1;
+    bp_pages_[(bp.address >> 8) & 0x1FF] = 1;
     breakpoints_.emplace(bp.id, std::move(bp));
     return next_id_ - 1;
 }
@@ -107,7 +110,11 @@ bool Debugger::remove_breakpoint(int id) {
 
 void Debugger::update_bp_filter() {
     std::fill(bp_filter_.begin(), bp_filter_.end(), 0);
-    for (const auto& [a, id] : by_address_) bp_filter_[(a >> 1) & 0xFFFF] = 1;
+    std::fill(bp_pages_.begin(), bp_pages_.end(), 0);
+    for (const auto& [a, id] : by_address_) {
+        bp_filter_[(a >> 1) & 0xFFFF] = 1;
+        bp_pages_[(a >> 8) & 0x1FF] = 1;
+    }
 }
 
 int Debugger::add_watchpoint(Addr start, Addr size, unsigned kinds, std::uint16_t mask,

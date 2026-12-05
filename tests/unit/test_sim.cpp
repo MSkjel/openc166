@@ -456,8 +456,11 @@ TEST_CASE("sim: the direct paths do what the general execution does") {
             return false;
         };
     };
-    da.add_watchpoint(0xF800, 0x100, 7, 0xFFFF, logger(seen_a));
-    db.add_watchpoint(0xF800, 0x100, 7, 0xFFFF, logger(seen_b));
+    // Part of IRAM, the bit-addressable IRAM and the bit-addressable SFRs from PSW on.
+    for (const auto& [at, size] : {std::pair{0xF800u, 0x100u}, {0xFD00u, 0x100u}, {0xFF10u, 0xF0u}}) {
+        da.add_watchpoint(at, size, 7, 0xFFFF, logger(seen_a));
+        db.add_watchpoint(at, size, 7, 0xFFFF, logger(seen_b));
+    }
     const std::uint16_t syscon = a.sfr_get(reg::SYSCON), buscon0 = a.sfr_get(reg::BUSCON0);
     int ran = 0;
     for (int trial = 0; trial < 400000; ++trial) {

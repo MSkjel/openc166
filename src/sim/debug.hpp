@@ -129,6 +129,7 @@ private:
     std::map<int, Breakpoint> breakpoints_;
     std::unordered_multimap<Addr, int> by_address_;
     std::vector<std::uint8_t> bp_filter_ = std::vector<std::uint8_t>(0x10000);  // by (address >> 1) & 0xFFFF
+    std::vector<std::uint8_t> bp_pages_ = std::vector<std::uint8_t>(0x200);     // the same by 128 entries
     void update_bp_filter();
     void update_watch_filter();
     std::map<int, Watchpoint> watchpoints_;
