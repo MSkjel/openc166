@@ -697,6 +697,9 @@ bool Machine::take_interrupt() {
             std::uint16_t s = peek16(srcp), d = peek16(dstp);
             const bool byte = pecc & 0x100;
             const int inc = (pecc >> 9) & 3;
+            // The request is taken before the transfer: a request the transfer
+            // itself raises (SSCTB written in slave mode) stays pending.
+            if (count != 1) sfr_set(src.ic, static_cast<std::uint16_t>(ic & ~0x80));
             if (byte)
                 write8(d, read8(s));
             else
@@ -708,13 +711,10 @@ bool Machine::take_interrupt() {
             poke8(srcp + 1, static_cast<std::uint8_t>(s >> 8));
             poke8(dstp, static_cast<std::uint8_t>(d));
             poke8(dstp + 1, static_cast<std::uint8_t>(d >> 8));
-            bool keep_request = false;
-            if (count != 0xFF) {
+            if (count != 0xFF) {  // count 1: the request stays, a normal interrupt follows
                 pecc = static_cast<std::uint16_t>((pecc & 0xFF00) | (count - 1));
                 sfr_set(pecc_addr, pecc);
-                keep_request = count == 1;  // then a normal interrupt follows
             }
-            if (!keep_request) sfr_set(src.ic, static_cast<std::uint16_t>(ic & ~0x80));
             cycles_ += 2;
             return true;
         }
