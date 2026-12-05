@@ -5,6 +5,7 @@
 #include "doctest.h"
 #include "helpers.hpp"
 
+#include "sim/board_config.hpp"
 #include "sim/boards.hpp"
 #include "sim/machine.hpp"
 
@@ -369,6 +370,35 @@ TEST_CASE("sim: unmodelled SFRs are logged once") {
     CHECK(!m->unmodelled()[0].write);
     CHECK(m->unmodelled()[0].pc == 0);
     CHECK(m->unmodelled()[1].write);
+}
+
+TEST_CASE("sim: C167CR: no XPERCON, 0F200H-0F5FFH reserved") {
+    std::string src = "$MOD167\n$SEGMENTED\nCODE0 SECTION CODE AT 0\n"
+                      "EXTR #1\nMOV R4, 0F024H\nMOV R5, #0401H\nEXTR #1\nMOV 0F024H, R5\n"
+                      "MOV R6, #1234H\nMOV 0F400H, R6\nMOV 0F600H, R6\nMOV R7, 0F600H\n"
+                      "DONE: JMPR cc_UC, DONE\nCODE0 ENDS\n END\n";
+    auto r = test::run(src);
+    REQUIRE(r.ok());
+    auto img = oc166::flat_image(r, 0);
+    img.bytes.resize(0x10000, 0xFF);
+    for (const char* chip : {"c167cr", "c167cs"}) {
+        CAPTURE(chip);
+        BoardConfig cfg = load_board(chip, img.bytes);
+        Machine m(cfg.board);
+        apply_board(m, cfg);
+        finish(m);
+        const bool cr = std::string(chip) == "c167cr";
+        CHECK(m.gpr(4) == (cr ? 0x0000 : 0x0401));
+        CHECK(m.gpr(7) == 0x1234);
+        CHECK(m.sfr_get(reg::XPERCON) == (cr ? 0x0000 : 0x0401));
+        CHECK(m.unmodelled().size() == (cr ? 3u : 0u));  // XPERCON, 0F400H and 0F401H
+        if (cr) {
+            CHECK(m.unmodelled()[0].address == 0xF024);
+            CHECK(m.unmodelled()[0].write);
+            CHECK(m.unmodelled()[1].address == 0xF400);
+            CHECK(m.unmodelled()[1].what == "reserved 00F400H");
+        }
+    }
 }
 
 TEST_CASE("sim: chip selects route the external bus") {

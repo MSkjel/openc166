@@ -183,7 +183,7 @@ void Machine::reset(ResetKind kind) {
     sfr_set(reg::SYSCON, board_.syscon_reset);
     sfr_set(reg::BUSCON0, board_.buscon0_reset);
     sfr_set(reg::RP0H, board_.rp0h_reset);
-    sfr_set(reg::XPERCON, board_.xpercon_reset);
+    sfr_set(reg::XPERCON, board_.xpercon ? board_.xpercon_reset : 0);
     sfr_set(reg::ONES, 0xFFFF);
     // Reset indication flags. Each reset sets its own flag and those of the
     // weaker resets. WDTR is cleared only by a hardware reset or SRVWDT;
@@ -297,7 +297,16 @@ void Machine::install_core_hooks() {
     plain(reg::ONES, 0xFFFF);
     plain(reg::RP0H, 0xFFFF);
     plain(reg::TFR);
-    plain(reg::XPERCON);
+    if (board_.xpercon) {
+        plain(reg::XPERCON);
+    } else {
+        SfrHook h;
+        h.readonly_mask = 0xFFFF;
+        h.write = [](Machine& m, Addr a, std::uint16_t, std::uint16_t value) {
+            m.report_unmodelled(a, true, value, "XPERCON (C167CS only)");
+        };
+        set_hook(reg::XPERCON, h);
+    }
     plain(reg::BUSCON0);
     for (int i = 0; i < 4; ++i) {
         plain(reg::BUSCON1 + 2 * i);
@@ -570,7 +579,10 @@ std::uint16_t Machine::gpr(int n) const {
 
 void Machine::set_gpr(int n, std::uint16_t v) {
     const Addr a = static_cast<Addr>(sfr_get(reg::CP) + 2 * n) & 0xFFFF;
-    if (a < 0xF000 || a < board_.iram_start || a >= 0xFE00) return;
+    if (a < 0xF000 || a < board_.iram_start || a >= 0xFE00) {
+        if (a >= 0xF200 && a < board_.iram_start) report_unmodelled(a, true, v, "reserved " + hexaddr(a) + " (CP)");
+        return;
+    }
     iram_[a - 0xF000] = static_cast<std::uint8_t>(v);
     iram_[a - 0xF000 + 1] = static_cast<std::uint8_t>(v >> 8);
 }

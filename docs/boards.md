@@ -77,8 +77,13 @@ Any other member is an error, so a misspelt name does not go unnoticed.
 |---|---|---|---|
 | `c166` | C166 | 0FA00H, 1 KB | — |
 | `c167` | C167 | 0F600H, 2 KB | — |
-| `c167cr` | C167 | 0F600H, 2 KB | XRAM 0E000H (2 KB) and CAN at 0EF00H, on with SYSCON.XPEN |
+| `c167cr` | C167 | 0F600H, 2 KB | XRAM 0E000H (2 KB) and CAN at 0EF00H, on with SYSCON.XPEN; no XPERCON |
 | `c167cs` | C167 | 0F200H, 3 KB | XRAM1 0E000H (2 KB), XRAM2 0C000H (6 KB), CAN1 0EF00H, CAN2 0EE00H, each on with its XPERCON bit; XPERCON resets to 0401H |
+
+Below the IRAM, 0F200H up to its start is reserved: accesses read 0FFH,
+are ignored and reported as unmodelled, and so are register banks there.
+Only `c167cs` has XPERCON (0F024H); on the others the address reads 0 and a
+write is reported as unmodelled.
 
 Every chip has the C167 interrupt table and the modelled peripherals
 (ASC0, CAPCOM, SSC, A/D converter, watchdog; see

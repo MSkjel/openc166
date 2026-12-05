@@ -229,6 +229,9 @@ struct Board {
     std::uint16_t syscon_reset = 0x0000;
     std::uint16_t buscon0_reset = 0x0000;
     std::uint16_t rp0h_reset = 0x00FF;
+    // XPERCON at 0F024H (C167CS). Without it the address reads 0 and a write
+    // is reported as unmodelled.
+    bool xpercon = false;
     std::uint16_t xpercon_reset = 0x0005;
     std::vector<InterruptSource> interrupts;
     // Other devices that need resets, snapshots or events (peripherals).
