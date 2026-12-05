@@ -515,6 +515,20 @@ OC166_API int oc166_sim_capcom_edge(oc166_sim *s, int ch, int rising);
 /* The level of channel 'ch's compare output, or -1. */
 OC166_API int oc166_sim_capcom_output(const oc166_sim *s, int ch);
 
+/* Drives input pin P<port>.<bit> (ports 2, 3, 4, 6, 7, 8). The CPU reads the
+ * level where the pin is an input; edges reach CAPCOM captures (P2, P7.4-7,
+ * P8), T0IN (P3.0), T7IN (P2.15) and CAPIN (P3.2). The first call for a pin
+ * sets its level without an edge. Returns 0, or -1. */
+OC166_API int oc166_sim_pin(oc166_sim *s, int port, int bit, int level);
+/* SSC in slave mode: the master clocks one word 'in' now. Returns the word
+ * the SSC shifted out (all ones when SSCTB had nothing), or -1. */
+OC166_API int oc166_sim_ssc_slave(oc166_sim *s, uint16_t in);
+/* Output latch changes of ports 2..8 (CPU writes and CAPCOM compare outputs)
+ * since the last call: up to 'size' entries of cycle, port and new value.
+ * Returns the number written. */
+OC166_API size_t oc166_sim_port_log(oc166_sim *s, uint64_t *cycle, uint8_t *port, uint16_t *value,
+                                    size_t size);
+
 /* SSC: the word the device on the other end answers when 'sent' is shifted
  * out, given port P6 (chip selects). Without a handler it answers 0. */
 typedef uint16_t (*oc166_ssc_fn)(void *user, uint16_t sent, uint16_t p6);

@@ -22,6 +22,7 @@ struct oc166_sim {
     std::unique_ptr<oc166::sim::Debugger> debugger;
     std::string text;  // for oc166_sim_describe()
     std::deque<std::pair<std::uint8_t, std::uint32_t>> serial_out;  // ASC0 output not yet handed over, with its baud rate
+    std::deque<oc166::sim::Ports::Change> port_log;                 // port latch changes not yet handed over
 };
 
 struct oc166_snapshot {
@@ -399,6 +400,41 @@ int oc166_sim_capcom_output(const oc166_sim* s, int ch) {
     if (!s || ch < 0 || ch > 31) return -1;
     auto* cc = s->machine->find_device<Capcom>();
     return cc ? (cc->output(ch) ? 1 : 0) : -1;
+}
+
+int oc166_sim_pin(oc166_sim* s, int port, int bit, int level) {
+    return guarded([&] {
+        if (!s) return -1;
+        auto* ports = s->machine->find_device<Ports>();
+        return ports && ports->drive(*s->machine, port, bit, level != 0) ? 0 : -1;
+    });
+}
+
+size_t oc166_sim_port_log(oc166_sim* s, uint64_t* cycle, uint8_t* port, uint16_t* value, size_t size) {
+    if (!s) return 0;
+    auto* ports = s->machine->find_device<Ports>();
+    if (!ports) return 0;
+    auto& pending = s->port_log;
+    if (pending.empty()) {
+        auto fresh = ports->drain();
+        pending.assign(fresh.begin(), fresh.end());
+    }
+    const size_t n = std::min(size, pending.size());
+    for (size_t i = 0; i < n; ++i) {
+        cycle[i] = pending[i].cycle;
+        port[i] = pending[i].port;
+        value[i] = pending[i].value;
+    }
+    pending.erase(pending.begin(), pending.begin() + static_cast<std::ptrdiff_t>(n));
+    return n;
+}
+
+int oc166_sim_ssc_slave(oc166_sim* s, uint16_t in) {
+    return guarded([&] {
+        if (!s) return -1;
+        auto* ssc = s->machine->find_device<Ssc>();
+        return ssc ? static_cast<int>(ssc->slave_transfer(*s->machine, in)) : -1;
+    });
 }
 
 int oc166_sim_set_ssc_handler(oc166_sim* s, oc166_ssc_fn fn, void* user) {

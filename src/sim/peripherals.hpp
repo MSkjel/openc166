@@ -96,6 +96,14 @@ private:
 // period (mode 3 sets the output on the match and clears it when the timer
 // overflows). Matches are exact events on the clock. Capture modes latch
 // the timer into CCx on an input edge given by input_edge().
+// Counter mode (TxM = 1) counts edges on T0IN/T7IN (count_input()) or GPT2
+// T6 overflows (t6_overflow()). A count or a software write that makes a
+// timer equal to CCx is a match too (the stock MS43 firmware moves a
+// stopped T7 by software across the crank gap and relies on it). Modes 2
+// and 3 match again after a write to the timer or to CCx (the firmware
+// restarts T0 at the crank gap instead of letting it overflow).
+// Compare modes 1 and 3 drive the channel's port pin through Ports; mode 1
+// toggles the port latch.
 // Double-register compare mode: a bank 2 channel (CC8..CC15, CC24..CC31) in
 // mode 0 whose bank 1 partner (CC0..CC7, CC16..CC23) is in mode 1 toggles the
 // partner's output as well (UM Table 15-6).
@@ -114,6 +122,10 @@ public:
     std::uint16_t value(const Machine& m, int timer) const;
     // An edge on the input of channel 'ch' (a crank or cam sensor, say).
     void input_edge(Machine& m, int ch, bool rising);
+    // An edge on T0IN (timer 0) or T7IN (timer 2), for counter mode.
+    void count_input(Machine& m, int timer, bool rising);
+    // A GPT2 T6 overflow or underflow, for counter mode with TxI = 0.
+    void t6_overflow(Machine& m);
     // The level of channel 'ch's compare output (modes 1 and 3).
     bool output(int ch) const { return (outputs_ >> ch) & 1; }
     // Compare events so far on channel 'ch'.
@@ -124,8 +136,17 @@ private:
         std::uint16_t base = 0;   // value at base_cycle
         std::uint64_t base_cycle = 0;
         bool running = false;
+        bool counting = false;    // counter mode, running
+        int input = 0;            // TxI in counter mode
         int shift = 3;            // log2 of the prescaler
     };
+    void count(Machine& m, int timer);
+    void match_value(Machine& m, int timer);
+    void release(Machine& m, int timer);
+    void new_period(Machine& m, int timer);
+    void compare_match(Machine& m, int ch);
+    void set_output(Machine& m, int ch, bool level);
+    bool pin_level(Machine& m, int ch) const;
     void rebase(Machine& m, int timer);
     void configure(Machine& m, int timer);
     void schedule_overflow(Machine& m, int timer);
@@ -172,8 +193,9 @@ private:
 // fCPU / (2 * (SSCBR + 1)) the reply from the device on the other end goes
 // to SSCRB (SSCRIR). 'reply' gives that word, from what was sent and the
 // port P6 value (the 5WY19 selects its driver chips with P6.7); without it
-// the reply is 0000H, the "no fault" of the design's stub. Slave mode and
-// the error flags are not modelled.
+// the reply is 0000H, the "no fault" of the design's stub. In slave mode
+// the host clocks each word (slave_transfer()). The error flags are not
+// modelled.
 class Ssc final : public Device {
 public:
     std::string name() const override { return "SSC"; }
@@ -187,14 +209,83 @@ public:
 
     std::function<std::uint16_t(std::uint16_t sent, std::uint16_t p6)> reply;
     std::uint64_t transfers() const { return transfers_; }
+    // Slave mode: the master on the other end clocks one word 'in' now; returns the word shifted out.
+    std::uint16_t slave_transfer(Machine& m, std::uint16_t in);
 
 private:
     void start(Machine& m);
+    void slave_load(Machine& m);
+    bool loaded_ = false;  // slave mode: shift register holds a word from SSCTB
     bool busy_ = false;
     bool tb_full_ = false;
     std::uint16_t tb_ = 0;
     std::uint16_t shift_ = 0;
     std::uint64_t transfers_ = 0;
+};
+
+// GPT2: T5 and T6 in timer mode (fCPU / (4 * 2^TxI), up or down), CAPREL
+// capturing T5 on a CAPIN edge (T5SC, CI, T5CLR), T6 reload from CAPREL on
+// overflow/underflow (T6SR). A T6 overflow clocks the CAPCOM timers in
+// counter mode. Counter, gated and reload modes of T5/T6 are not modelled.
+class Gpt2 final : public Device {
+public:
+    std::string name() const override { return "GPT2"; }
+    std::uint8_t read8(Addr) override { return 0xFF; }
+    void write8(Addr, std::uint8_t) override {}
+    void attach(Machine& m) override;
+    void reset(bool power_on) override;
+    void save(StateWriter& w) const override;
+    void load(StateReader& r) override;
+    void event(Machine& m, std::uint32_t tag) override;
+
+    // An edge on CAPIN (P3.2).
+    void capin_edge(Machine& m, bool rising);
+
+private:
+    struct Timer {
+        std::uint16_t base = 0;
+        std::uint64_t base_cycle = 0;
+        bool running = false;
+        bool down = false;
+        int shift = 2;
+    };
+    std::uint16_t value(const Machine& m, int i) const;
+    void rebase(Machine& m, int i);
+    void configure(Machine& m, int i);
+    void schedule_wrap(Machine& m, int i);
+    std::array<Timer, 2> t_{};  // T5, T6
+};
+
+// Ports P2, P3, P4, P6, P7, P8: input pins driven from outside (read back by
+// the CPU where DPx.y = 0, routed to CAPCOM, T0IN, T7IN and CAPIN) and a log
+// of every change of the output latches, from the CPU or from CAPCOM.
+class Ports final : public Device {
+public:
+    struct Change {
+        std::uint64_t cycle;
+        std::uint8_t port;
+        std::uint16_t value;
+    };
+    std::string name() const override { return "Ports"; }
+    std::uint8_t read8(Addr) override { return 0xFF; }
+    void write8(Addr, std::uint8_t) override {}
+    void attach(Machine& m) override;
+    void reset(bool power_on) override;
+    void save(StateWriter& w) const override;
+    void load(StateReader& r) override;
+
+    // Drives input pin Pport.bit; returns false for a port without a model.
+    bool drive(Machine& m, int port, int bit, bool level);
+    // A peripheral (CAPCOM compare) sets output latch Pport.bit.
+    void latch(Machine& m, int port, int bit, bool level);
+    // Latch changes since the last call.
+    std::vector<Change> drain();
+
+private:
+    void route(Machine& m, int port, int bit, bool rising);
+    std::array<std::uint16_t, 9> driven_{};
+    std::array<std::uint16_t, 9> level_{};
+    std::vector<Change> log_;
 };
 
 // The peripherals above, added to a board with the C167's addresses.

@@ -363,9 +363,13 @@ void Capcom::configure(Machine& m, int i) {
     const int shift = (i & 1) ? 8 : 0;
     Timer& t = t_[static_cast<std::size_t>(i)];
     rebase(m, i);
-    const bool run = ((con >> (shift + 6)) & 1) && !((con >> (shift + 3)) & 1);
+    const bool on = (con >> (shift + 6)) & 1;
+    const bool counter = (con >> (shift + 3)) & 1;
+    const bool run = on && !counter;
     if (run && !t.running) t.base_cycle = m.cycles();
     t.running = run;
+    t.counting = on && counter;
+    t.input = (con >> shift) & 7;
     t.shift = ((con >> shift) & 7) + 3;
     schedule_overflow(m, i);
     schedule_timer_channels(m, i);
@@ -379,8 +383,10 @@ void Capcom::attach(Machine& m) {
             Timer& t = t_[static_cast<std::size_t>(i)];
             t.base = v;
             t.base_cycle = mm.cycles();
+            release(mm, i);
             schedule_overflow(mm, i);
             schedule_timer_channels(mm, i);
+            match_value(mm, i);
         };
         m.set_hook(kTimer[i], h);
         m.set_hook(kReload[i], SfrHook{});
@@ -403,7 +409,10 @@ void Capcom::attach(Machine& m) {
     }
     for (int ch = 0; ch < 32; ++ch) {
         SfrHook h;
-        h.write = [this, ch](Machine& mm, Addr, std::uint16_t, std::uint16_t) { schedule_compare(mm, ch); };
+        h.write = [this, ch](Machine& mm, Addr, std::uint16_t, std::uint16_t) {
+            matched_this_period_ &= ~(1u << ch);
+            schedule_compare(mm, ch);
+        };
         m.set_hook(cc_addr(ch), h);
     }
 }
@@ -418,14 +427,7 @@ void Capcom::reset(bool) {
 void Capcom::event(Machine& m, std::uint32_t tag) {
     if (tag & kCompare) {
         const int ch = static_cast<int>(tag & 0x1F);
-        const int md = mode(m, ch);
-        if (md < 4) return;
-        ++matches_[static_cast<std::size_t>(ch)];
-        const int pin = toggled_pin(m, ch, md);
-        if (pin >= 0) outputs_ ^= 1u << pin;
-        if (md == 7) outputs_ |= 1u << ch;
-        if (md >= 6) matched_this_period_ |= 1u << ch;
-        set_ir(m, cc_ic(ch));
+        if (mode(m, ch) >= 4) compare_match(m, ch);
         return;
     }
     const int i = static_cast<int>(tag & 3);
@@ -434,11 +436,45 @@ void Capcom::event(Machine& m, std::uint32_t tag) {
     t.base_cycle += (0x10000u - std::uint64_t{t.base}) << t.shift;
     t.base = m.sfr_get(kReload[i]);
     set_ir(m, kTimerIc[i]);
-    // A new period: modes 2 and 3 may match again; mode 3 outputs clear.
+    new_period(m, i);
+    schedule_overflow(m, i);
+}
+
+void Capcom::compare_match(Machine& m, int ch) {
+    const int md = mode(m, ch);
+    ++matches_[static_cast<std::size_t>(ch)];
+    const int pin = toggled_pin(m, ch, md);
+    if (pin >= 0) set_output(m, pin, !pin_level(m, pin));
+    if (md == 7) set_output(m, ch, true);
+    if (md >= 6) matched_this_period_ |= 1u << ch;
+    set_ir(m, cc_ic(ch));
+}
+
+// Mode 1 toggles the port latch (UM p. 15-16), which software may have written since the last match.
+bool Capcom::pin_level(Machine& m, int ch) const {
+    if (!m.find_device<Ports>() || (ch >= 24 && ch < 28)) return output(ch);
+    const Addr a = ch < 16 ? 0xFFC0 : ch < 24 ? 0xFFD4 : 0xFFD0;  // P2, P8, P7
+    const int bit = ch < 16 ? ch : ch < 24 ? ch - 16 : ch - 24;
+    return (m.sfr_get(a) >> bit) & 1;
+}
+
+void Capcom::set_output(Machine& m, int ch, bool level) {
+    outputs_ = level ? (outputs_ | (1u << ch)) : (outputs_ & ~(1u << ch));
+    auto* ports = m.find_device<Ports>();
+    if (!ports) return;
+    if (ch < 16) ports->latch(m, 2, ch, level);
+    else if (ch < 24) ports->latch(m, 8, ch - 16, level);
+    else if (ch >= 28) ports->latch(m, 7, ch - 24, level);
+}
+
+// A new timer period: modes 2 and 3 may match again; mode 3 outputs clear.
+void Capcom::new_period(Machine& m, int i) {
+    const Timer& t = t_[static_cast<std::size_t>(i)];
     for (int ch = 0; ch < 32; ++ch) {
         if ((ch < 16) != (i < 2) || timer_of(m, ch) != i) continue;
         matched_this_period_ &= ~(1u << ch);
-        if (mode(m, ch) == 7) outputs_ &= ~(1u << ch);
+        if (mode(m, ch) == 7) set_output(m, ch, false);
+        if (!t.running) continue;
         // A channel equal to the reload value matches as the timer reloads.
         if (mode(m, ch) >= 4 && m.sfr_get(cc_addr(ch)) == t.base) {
             m.cancel(*this, kCompare | static_cast<std::uint32_t>(ch));
@@ -447,7 +483,45 @@ void Capcom::event(Machine& m, std::uint32_t tag) {
         }
         schedule_compare(m, ch);
     }
-    schedule_overflow(m, i);
+}
+
+void Capcom::count(Machine& m, int i) {
+    Timer& t = t_[static_cast<std::size_t>(i)];
+    if (!t.counting) return;
+    const bool wrap = t.base == 0xFFFF;
+    t.base = wrap ? m.sfr_get(kReload[i]) : static_cast<std::uint16_t>(t.base + 1);
+    if (wrap) {
+        set_ir(m, kTimerIc[i]);
+        new_period(m, i);
+    }
+    m.sfr_set(kTimer[i], t.base);
+    match_value(m, i);
+}
+
+// Modes 2 and 3 may match again after software loads the timer (a new period without an overflow).
+void Capcom::release(Machine& m, int i) {
+    for (int ch = 0; ch < 32; ++ch)
+        if ((ch < 16) == (i < 2) && timer_of(m, ch) == i) matched_this_period_ &= ~(1u << ch);
+}
+
+// A timer that steps to a new value (a count, or a write by software) matches the channels equal to it.
+void Capcom::match_value(Machine& m, int i) {
+    const std::uint16_t v = t_[static_cast<std::size_t>(i)].base;
+    for (int ch = 0; ch < 32; ++ch) {
+        if ((ch < 16) != (i < 2) || timer_of(m, ch) != i || mode(m, ch) < 4) continue;
+        if (mode(m, ch) >= 6 && ((matched_this_period_ >> ch) & 1)) continue;
+        if (m.sfr_get(cc_addr(ch)) == v) compare_match(m, ch);
+    }
+}
+
+void Capcom::count_input(Machine& m, int i, bool rising) {
+    const int in = t_[static_cast<std::size_t>(i)].input;
+    if ((in == 1 && rising) || (in == 2 && !rising) || in == 3) count(m, i);
+}
+
+void Capcom::t6_overflow(Machine& m) {
+    for (int i = 0; i < 4; ++i)
+        if (t_[static_cast<std::size_t>(i)].input == 0) count(m, i);
 }
 
 // The output a compare match of channel 'ch' (in mode 'md') toggles, or -1. Mode 1 toggles the channel's own
@@ -566,6 +640,10 @@ constexpr std::uint16_t kSscEn = 1u << 15, kSscMs = 1u << 14, kSscBsy = 1u << 12
 
 void Ssc::attach(Machine& m) {
     SfrHook con;
+    con.write = [this](Machine& mm, Addr, std::uint16_t, std::uint16_t v) {
+        if (!(v & kSscEn)) loaded_ = false;
+        slave_load(mm);
+    };
     m.set_hook(SSCCON, con);
     m.set_hook(SSCBR, SfrHook{});
     SfrHook tb;
@@ -573,6 +651,7 @@ void Ssc::attach(Machine& m) {
         tb_ = v;
         tb_full_ = true;
         if (!busy_) start(mm);
+        slave_load(mm);
     };
     m.set_hook(SSCTB, tb);
     SfrHook rb;
@@ -581,7 +660,29 @@ void Ssc::attach(Machine& m) {
 }
 
 void Ssc::reset(bool) {
-    busy_ = tb_full_ = false;
+    busy_ = tb_full_ = loaded_ = false;
+}
+
+void Ssc::slave_load(Machine& m) {
+    const std::uint16_t con = m.sfr_get(SSCCON);
+    if (!(con & kSscEn) || (con & kSscMs) || loaded_ || !tb_full_) return;
+    shift_ = tb_;
+    tb_full_ = false;
+    loaded_ = true;
+    set_ir(m, SSCTIC);
+}
+
+std::uint16_t Ssc::slave_transfer(Machine& m, std::uint16_t in) {
+    const std::uint16_t con = m.sfr_get(SSCCON);
+    if (!(con & kSscEn) || (con & kSscMs)) return 0xFFFF;
+    const std::uint16_t mask = static_cast<std::uint16_t>((1u << ((con & 0xF) + 1u)) - 1u);
+    const std::uint16_t out = loaded_ ? static_cast<std::uint16_t>(shift_ & mask) : mask;
+    loaded_ = false;
+    ++transfers_;
+    m.sfr_set(SSCRB, static_cast<std::uint16_t>(in & mask));
+    set_ir(m, SSCRIC);
+    slave_load(m);
+    return out;
 }
 
 void Ssc::start(Machine& m) {
@@ -610,6 +711,7 @@ void Ssc::event(Machine& m, std::uint32_t) {
 }
 
 void Ssc::save(StateWriter& w) const {
+    w.put(loaded_);
     w.put(busy_);
     w.put(tb_full_);
     w.put(tb_);
@@ -618,11 +720,193 @@ void Ssc::save(StateWriter& w) const {
 }
 
 void Ssc::load(StateReader& r) {
+    r.get(loaded_);
     r.get(busy_);
     r.get(tb_full_);
     r.get(tb_);
     r.get(shift_);
     r.get(transfers_);
+}
+
+// ---- GPT2 ------------------------------------------------------------------
+
+namespace {
+constexpr Addr kGptTimer[2] = {0xFE46, 0xFE48};  // T5, T6
+constexpr Addr kGptCon[2] = {0xFF46, 0xFF48};
+constexpr Addr kGptIc[2] = {0xFF66, 0xFF68};
+constexpr Addr CAPREL = 0xFE4A, CRIC = 0xFF6A;
+constexpr std::uint16_t kTxR = 1u << 6, kTxUD = 1u << 7, kT5Clr = 1u << 14, kT5Sc = 1u << 15,
+                        kT6Otl = 1u << 10, kT6Sr = 1u << 15;
+}  // namespace
+
+std::uint16_t Gpt2::value(const Machine& m, int i) const {
+    const Timer& t = t_[static_cast<std::size_t>(i)];
+    if (!t.running) return t.base;
+    const std::uint64_t ticks = (m.cycles() - t.base_cycle) >> t.shift;
+    return static_cast<std::uint16_t>(t.down ? t.base - ticks : t.base + ticks);
+}
+
+void Gpt2::rebase(Machine& m, int i) {
+    Timer& t = t_[static_cast<std::size_t>(i)];
+    t.base = value(m, i);
+    if (t.running) t.base_cycle = m.cycles() - ((m.cycles() - t.base_cycle) & ((1ull << t.shift) - 1));
+    else t.base_cycle = m.cycles();
+}
+
+void Gpt2::schedule_wrap(Machine& m, int i) {
+    m.cancel(*this, static_cast<std::uint32_t>(i));
+    const Timer& t = t_[static_cast<std::size_t>(i)];
+    if (!t.running) return;
+    const std::uint64_t ticks = t.down ? std::uint64_t{t.base} + 1 : 0x10000u - t.base;
+    const std::uint64_t at = t.base_cycle + (ticks << t.shift);
+    m.schedule(*this, at > m.cycles() ? at - m.cycles() : 0, static_cast<std::uint32_t>(i));
+}
+
+void Gpt2::configure(Machine& m, int i) {
+    const std::uint16_t con = m.sfr_get(kGptCon[i]);
+    Timer& t = t_[static_cast<std::size_t>(i)];
+    rebase(m, i);
+    const bool run = con & kTxR;
+    if (run && !t.running) t.base_cycle = m.cycles();
+    t.running = run;
+    t.down = con & kTxUD;
+    t.shift = (con & 7) + 2;
+    schedule_wrap(m, i);
+}
+
+void Gpt2::attach(Machine& m) {
+    for (int i = 0; i < 2; ++i) {
+        SfrHook v;
+        v.read = [this, i](Machine& mm, Addr, std::uint16_t) { return value(mm, i); };
+        v.write = [this, i](Machine& mm, Addr, std::uint16_t, std::uint16_t x) {
+            Timer& t = t_[static_cast<std::size_t>(i)];
+            t.base = x;
+            t.base_cycle = mm.cycles();
+            schedule_wrap(mm, i);
+        };
+        m.set_hook(kGptTimer[i], v);
+        SfrHook con;
+        con.write = [this, i](Machine& mm, Addr, std::uint16_t, std::uint16_t) { configure(mm, i); };
+        m.set_hook(kGptCon[i], con);
+    }
+    m.set_hook(CAPREL, SfrHook{});
+}
+
+void Gpt2::reset(bool) { t_ = {}; }
+
+void Gpt2::event(Machine& m, std::uint32_t tag) {
+    const int i = static_cast<int>(tag & 1);
+    Timer& t = t_[static_cast<std::size_t>(i)];
+    if (!t.running) return;
+    const std::uint64_t ticks = t.down ? std::uint64_t{t.base} + 1 : 0x10000u - t.base;
+    t.base_cycle += ticks << t.shift;
+    t.base = t.down ? 0xFFFF : 0;
+    const std::uint16_t con = m.sfr_get(kGptCon[i]);
+    if (i == 1 && (con & kT6Sr)) t.base = m.sfr_get(CAPREL);
+    m.sfr_set(kGptTimer[i], t.base);
+    set_ir(m, kGptIc[i]);
+    schedule_wrap(m, i);
+    if (i == 1) {
+        m.sfr_set(kGptCon[1], static_cast<std::uint16_t>(con ^ kT6Otl));
+        if (auto* cc = m.find_device<Capcom>()) cc->t6_overflow(m);
+    }
+}
+
+void Gpt2::capin_edge(Machine& m, bool rising) {
+    const std::uint16_t con = m.sfr_get(kGptCon[0]);
+    const int ci = (con >> 12) & 3;
+    if (!(con & kT5Sc) || !((ci == 1 && rising) || (ci == 2 && !rising) || ci == 3)) return;
+    m.sfr_set(CAPREL, value(m, 0));
+    set_ir(m, CRIC);
+    if (!(con & kT5Clr)) return;
+    Timer& t = t_[0];
+    rebase(m, 0);
+    t.base = 0;
+    schedule_wrap(m, 0);
+}
+
+void Gpt2::save(StateWriter& w) const { w.put(t_); }
+
+void Gpt2::load(StateReader& r) { r.get(t_); }
+
+// ---- Ports -----------------------------------------------------------------
+
+namespace {
+// Port number -> data register; 0: not modelled.
+constexpr Addr kPort[9] = {0, 0, 0xFFC0, 0xFFC4, 0xFFC8, 0, 0xFFCC, 0xFFD0, 0xFFD4};
+}  // namespace
+
+void Ports::attach(Machine& m) {
+    for (int p = 0; p < 9; ++p) {
+        if (!kPort[p]) continue;
+        SfrHook h;
+        h.read = [this, p](Machine& mm, Addr, std::uint16_t stored) {
+            const std::uint16_t in = static_cast<std::uint16_t>(driven_[static_cast<std::size_t>(p)] &
+                                                                ~mm.sfr_get(kPort[p] + 2));
+            return static_cast<std::uint16_t>((stored & ~in) | (level_[static_cast<std::size_t>(p)] & in));
+        };
+        h.write = [this, p](Machine& mm, Addr, std::uint16_t old, std::uint16_t v) {
+            if (v != old) log_.push_back({mm.cycles(), static_cast<std::uint8_t>(p), v});
+        };
+        m.set_hook(kPort[p], h);
+        m.set_hook(kPort[p] + 2, SfrHook{});  // DPx
+    }
+}
+
+void Ports::reset(bool) {
+    driven_ = {};
+    level_ = {};
+}
+
+bool Ports::drive(Machine& m, int port, int bit, bool level) {
+    if (port < 0 || port > 8 || !kPort[port] || bit < 0 || bit > 15) return false;
+    const auto p = static_cast<std::size_t>(port);
+    const std::uint16_t b = static_cast<std::uint16_t>(1u << bit);
+    const bool was = (level_[p] & b) != 0;
+    const bool first = !(driven_[p] & b);
+    driven_[p] |= b;
+    level_[p] = static_cast<std::uint16_t>(level ? (level_[p] | b) : (level_[p] & ~b));
+    if (!first && was != level) route(m, port, bit, level);
+    return true;
+}
+
+void Ports::route(Machine& m, int port, int bit, bool rising) {
+    auto* cc = m.find_device<Capcom>();
+    auto* gpt = m.find_device<Gpt2>();
+    if (port == 2 && cc) {
+        cc->input_edge(m, bit, rising);
+        if (bit == 15) cc->count_input(m, 2, rising);  // T7IN
+    }
+    if (port == 3 && bit == 0 && cc) cc->count_input(m, 0, rising);  // T0IN
+    if (port == 3 && bit == 2 && gpt) gpt->capin_edge(m, rising);   // CAPIN
+    if (port == 7 && bit >= 4 && cc) cc->input_edge(m, 24 + bit, rising);
+    if (port == 8 && cc) cc->input_edge(m, 16 + bit, rising);
+}
+
+void Ports::latch(Machine& m, int port, int bit, bool level) {
+    const Addr a = kPort[port];
+    const std::uint16_t old = m.sfr_get(a);
+    const std::uint16_t b = static_cast<std::uint16_t>(1u << bit);
+    const std::uint16_t v = static_cast<std::uint16_t>(level ? (old | b) : (old & ~b));
+    if (v == old) return;
+    m.sfr_set(a, v);
+    log_.push_back({m.cycles(), static_cast<std::uint8_t>(port), v});
+}
+
+std::vector<Ports::Change> Ports::drain() {
+    std::vector<Change> out;
+    out.swap(log_);
+    return out;
+}
+
+void Ports::save(StateWriter& w) const {
+    w.put(driven_);
+    w.put(level_);
+}
+
+void Ports::load(StateReader& r) {
+    r.get(driven_);
+    r.get(level_);
 }
 
 void add_c167_peripherals(Board& b) {
@@ -631,6 +915,8 @@ void add_c167_peripherals(Board& b) {
     b.devices.push_back(std::make_shared<Capcom>());
     b.devices.push_back(std::make_shared<Adc>());
     b.devices.push_back(std::make_shared<Ssc>());
+    b.devices.push_back(std::make_shared<Gpt2>());
+    b.devices.push_back(std::make_shared<Ports>());
 }
 
 }  // namespace oc166::sim
