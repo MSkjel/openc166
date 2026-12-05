@@ -794,7 +794,13 @@ Snapshot Machine::save() const {
     w.put(ip_);
     w.put(cycles_);
     w.put(instructions_);
-    w.put(ext_);
+    // Field by field: the struct has padding, which would make equal states differ.
+    w.put(ext_.left);
+    w.put(ext_.esfr);
+    w.put(ext_.kind);
+    w.put(ext_.value);
+    w.put(ext_.reg);
+    w.put(ext_.atomic);
     w.put(einit_);
     w.put(idle_);
     w.put(pwrdn_);
@@ -822,7 +828,12 @@ void Machine::load(const Snapshot& s, bool replay) {
     r.get(ip_);
     r.get(cycles_);
     r.get(instructions_);
-    r.get(ext_);
+    r.get(ext_.left);
+    r.get(ext_.esfr);
+    r.get(ext_.kind);
+    r.get(ext_.value);
+    r.get(ext_.reg);
+    r.get(ext_.atomic);
     r.get(einit_);
     r.get(idle_);
     r.get(pwrdn_);
