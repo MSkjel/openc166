@@ -21,19 +21,14 @@ Debugger::Debugger(Machine& m) : m_(m) {
 }
 
 Debugger::~Debugger() {
-    m_.on_access = nullptr;
-    m_.on_fetch = nullptr;
-    m_.fetch_filter = nullptr;
-    m_.fetch_page_filter = nullptr;
-    m_.filter_access = false;
+    m_.set_access_hook(nullptr, false);
+    m_.set_fetch_hook(nullptr, nullptr);
 }
 
 void Debugger::install() {
     // Only fetches at a possible breakpoint address reach the hook (or the
     // first one after a resume, which may skip its breakpoint).
-    m_.fetch_filter = bp_filter_.data();
-    m_.fetch_page_filter = bp_pages_.data();
-    m_.on_fetch = [this](Addr pc) {
+    m_.set_fetch_hook([this](Addr pc) {
         if (replaying_ || by_address_.empty()) return false;
         if (m_.fetch_skip) {
             m_.fetch_skip = false;
@@ -50,11 +45,10 @@ void Debugger::install() {
             return true;
         }
         return false;
-    };
+    }, bp_filter_.data());
     // Only accesses near a watchpoint reach the hook (update_watch_filter).
-    m_.filter_access = true;
     m_.clear_watch_access();
-    m_.on_access = [this](const Access& a) {
+    m_.set_access_hook([this](const Access& a) {
         if (watchpoints_.empty()) return;
         for (auto& [id, w] : watchpoints_) {
             if (!w.enabled) continue;
@@ -79,7 +73,7 @@ void Debugger::install() {
             }
             m_.stop_after_instruction();
         }
-    };
+    }, true);
 }
 
 int Debugger::add_breakpoint(Addr address, std::function<bool(Machine&)> condition) {
@@ -89,7 +83,7 @@ int Debugger::add_breakpoint(Addr address, std::function<bool(Machine&)> conditi
     bp.condition = std::move(condition);
     by_address_.emplace(bp.address, bp.id);
     bp_filter_[(bp.address >> 1) & 0xFFFF] = 1;
-    bp_pages_[(bp.address >> 8) & 0x1FF] = 1;
+    m_.filter_changed();
     breakpoints_.emplace(bp.id, std::move(bp));
     return next_id_ - 1;
 }
@@ -110,11 +104,8 @@ bool Debugger::remove_breakpoint(int id) {
 
 void Debugger::update_bp_filter() {
     std::fill(bp_filter_.begin(), bp_filter_.end(), 0);
-    std::fill(bp_pages_.begin(), bp_pages_.end(), 0);
-    for (const auto& [a, id] : by_address_) {
-        bp_filter_[(a >> 1) & 0xFFFF] = 1;
-        bp_pages_[(a >> 8) & 0x1FF] = 1;
-    }
+    for (const auto& [a, id] : by_address_) bp_filter_[(a >> 1) & 0xFFFF] = 1;
+    m_.filter_changed();
 }
 
 int Debugger::add_watchpoint(Addr start, Addr size, unsigned kinds, std::uint16_t mask,
@@ -224,7 +215,7 @@ Stop Debugger::advance(std::uint64_t cycle, std::uint64_t end, bool first) {
     // Plain instructions in one go, each as a raw_step(true, false) of its
     // own, up to where the next checkpoint is due.
     const std::uint64_t start = m_.instructions();
-    const Stop s = m_.run_plain(cycle, std::min(end, start < checkpoint_base_ ? start : next_checkpoint_));
+    const Stop s = m_.run_to(cycle, std::min(end, start < checkpoint_base_ ? start : next_checkpoint_));
     const std::uint64_t ran = m_.instructions();
     if (ran == start) return raw_step(true, false);
     at_bp_ = false;

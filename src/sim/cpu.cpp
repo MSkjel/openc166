@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <utility>
 #include <string_view>
 #include <unordered_map>
 
@@ -343,13 +344,6 @@ std::uint8_t fast_form(const dis::Insn& in, Op op) {
 
 }  // namespace
 
-void Machine::classify(Decoded& d) {
-    const OpInfo info = op_table()[static_cast<std::size_t>(d.insn.form - isa::all_forms().data())];
-    d.op = static_cast<std::uint8_t>(info.op);
-    d.byte = info.byte;
-    d.seq = info.op >= Op::Atomic && info.op <= Op::Extsr;
-    d.fast = fast_form(d.insn, info.op);
-}
 
 // The execution of one instruction.
 struct Exec {
@@ -482,7 +476,7 @@ struct Exec {
         m.sfr_set(reg::PSW, v);
         // Flag updates are not bus accesses, but watchpoints on PSW bits
         // must see them.
-        if (v != p && m.access_hook(reg::PSW, 2)) m.on_access({AccessKind::Write, reg::PSW, 2, v, p});
+        if (v != p && m.access_hook(reg::PSW, 2)) m.notify_access(AccessKind::Write, reg::PSW, 2, v, p);
     }
     bool flag(std::uint16_t f) const { return m.psw() & f; }
 
@@ -838,8 +832,14 @@ struct Exec {
     }
     case Op::Nop: break;
     case Op::Srst: break;  // handled by the caller
-    case Op::Idle: m.idle_ = true; break;
-    case Op::Pwrdn: m.pwrdn_ = true; break;
+    case Op::Idle:
+        m.idle_ = true;
+        m.attention_ = true;
+        break;
+    case Op::Pwrdn:
+        m.pwrdn_ = true;
+        m.attention_ = true;
+        break;
     case Op::Srvwdt:
         m.sfr_set(reg::WDTCON, static_cast<std::uint16_t>(m.sfr_get(reg::WDTCON) & ~2u));
         if (m.wdt_enabled_) m.watchdog_reload();
@@ -872,8 +872,8 @@ struct Exec {
 // watchpoint over it: register reads then have no side effects, and
 // addresses can be checked (alignment) before anything is done. Returns
 // false, having done nothing, for whatever Exec has to handle (a trap).
-template <bool B>
-bool Machine::run_fast_w(const Decoded& d, std::uint8_t* g) {
+template <bool B, int K>
+bool Machine::run_form(const Decoded& d, std::uint8_t* g) {
     // Registers of the operation width: Rb (byte n) or Rw (bytes 2n, 2n + 1).
     auto R = [g](int n) -> std::uint16_t {
         if constexpr (B) return g[n];
@@ -904,10 +904,14 @@ bool Machine::run_fast_w(const Decoded& d, std::uint8_t* g) {
             write16(a, v);
     };
     constexpr int kStep = B ? 1 : 2;
-    const dis::Insn& in = d.insn;
-    const dis::Operand* o = in.ops;
+    // The operands as classify() keeps them.
+    struct Operand {
+        std::uint16_t value;
+        std::uint8_t aux;
+    };
+    const Operand o[2] = {{d.v0, d.x0}, {d.v1, d.x1}};
     const Op op = static_cast<Op>(d.op);
-    std::uint16_t next_ip = static_cast<std::uint16_t>(ip_ + in.size);
+    std::uint16_t next_ip = static_cast<std::uint16_t>(ip_ + d.size);
     int extra = 0;
     std::uint16_t fset = 0, fmask = 0;
     bool psw_written = false;
@@ -926,12 +930,12 @@ bool Machine::run_fast_w(const Decoded& d, std::uint8_t* g) {
         extra += 2;
     };
     // The word of a bit operand: a GPR, or a bit-addressable word (always even).
-    auto bit_read = [&](const dis::Operand& b) -> std::uint16_t {
+    auto bit_read = [&](const Operand& b) -> std::uint16_t {
         const auto q = static_cast<std::uint8_t>(b.value);
         if (q >= 0xF0) return RW(q & 0xF);
         return read16(dis::bitoff_address(q, ext_.esfr));
     };
-    auto bit_write = [&](const dis::Operand& b, std::uint16_t w) {
+    auto bit_write = [&](const Operand& b, std::uint16_t w) {
         const auto q = static_cast<std::uint8_t>(b.value);
         if (q >= 0xF0) return WW(q & 0xF, w);
         const Addr a = dis::bitoff_address(q, ext_.esfr);
@@ -939,7 +943,7 @@ bool Machine::run_fast_w(const Decoded& d, std::uint8_t* g) {
         write16(a, w);
     };
     // Exec's put_bit: the word is read again, the bit set or cleared, written back.
-    auto put_bit = [&](const dis::Operand& b, bool v) {
+    auto put_bit = [&](const Operand& b, bool v) {
         std::uint16_t w = bit_read(b);
         w = static_cast<std::uint16_t>(v ? (w | (1u << b.aux)) : (w & ~(1u << b.aux)));
         bit_write(b, w);
@@ -950,10 +954,9 @@ bool Machine::run_fast_w(const Decoded& d, std::uint8_t* g) {
         fmask = kFlags;
         if (opc != Op::Cmp) W(r0, r);
     };
-    switch (d.fast) {
+    switch (K) {
     case kJmpr:
-        if (in.nops == 1 || cond_true(o[0].value, psw()))
-            jump(static_cast<std::uint16_t>(next_ip + 2 * o[in.nops - 1].value));
+        if (cond_true(o[0].value, psw())) jump(static_cast<std::uint16_t>(next_ip + 2 * o[1].value));
         break;
     case kMovRR: {
         const std::uint16_t v = R(r1);
@@ -1055,7 +1058,7 @@ bool Machine::run_fast_w(const Decoded& d, std::uint8_t* g) {
 #undef FAST_ALU
     case kMovbxRR:
     case kMovbxRMem: {
-        const std::uint8_t s = d.fast == kMovbxRR ? g[r1] : read8(data_address(static_cast<std::uint16_t>(o[1].value)));
+        const std::uint8_t s = K == kMovbxRR ? g[r1] : read8(data_address(static_cast<std::uint16_t>(o[1].value)));
         const std::uint16_t v = op == Op::Movbz ? s : static_cast<std::uint16_t>(static_cast<std::int8_t>(s));
         fset = s == 0 ? Z : 0;  // E always cleared (ISM MOVBS, MOVBZ)
         if (op == Op::Movbs && (s & 0x80)) fset |= N;
@@ -1065,7 +1068,7 @@ bool Machine::run_fast_w(const Decoded& d, std::uint8_t* g) {
     }
 #define FAST_SHIFT(K)                                                                      \
     case kShift + K: {                                                                     \
-        const int n = (o[1].cls == Cls::Rw ? RW(r1) : static_cast<std::uint16_t>(o[1].value)) & 15; \
+        const int n = ((d.flags & Decoded::kRw1) ? RW(r1) : o[1].value) & 15;                       \
         const std::uint16_t r = shift(static_cast<Op>(static_cast<int>(Op::Rol) + K), RW(r0), n, fset); \
         fmask = kFlags;                                                                    \
         WW(r0, r);                                                                         \
@@ -1155,12 +1158,12 @@ bool Machine::run_fast_w(const Decoded& d, std::uint8_t* g) {
     if (!psw_written && fmask) {
         const std::uint16_t p = psw();
         const std::uint16_t v = static_cast<std::uint16_t>((p & ~fmask) | (fset & fmask));
-        sfr_set(reg::PSW, v);
-        if (v != p && psw_hook()) on_access({AccessKind::Write, reg::PSW, 2, v, p});
+        sfr_[(reg::PSW - 0xFE00) / 2] = v;  // as sfr_set: PSW decides nothing there
+        if (v != p && psw_watched_) notify_access(AccessKind::Write, reg::PSW, 2, v, p);
     }
     ip_ = next_ip;
-    if (d.seq) {
-        ext_.advance(in);
+    if constexpr (K == kSeq) {
+        ext_.advance(insn_of(d));
         if (ext_.reg >= 0) {
             ext_.value = gpr(ext_.reg) & (ext_.kind == dis::ExtState::Kind::Page ? 0x3FF : 0xFF);
             ext_.reg = -1;
@@ -1169,21 +1172,104 @@ bool Machine::run_fast_w(const Decoded& d, std::uint8_t* g) {
         ext_ = {};
     }
     ++instructions_;
-    cycles_ += static_cast<std::uint64_t>(in.size + extra);
+    cycles_ += static_cast<std::uint64_t>(d.size + extra);
     run_due_events();
     return true;
 }
 
-std::uint8_t* Machine::fast_bank() {
+std::uint8_t* Machine::refresh_bank() {
     const Addr cp = sfr_get(reg::CP);
-    if (!in_iram(cp, 32) || access_hook(cp, 32)) return nullptr;
-    return &iram_[cp - 0xF000];
+    bank_dirty_ = false;
+    psw_watched_ = psw_hook();
+    bank_ = in_iram(cp, 32) && !access_hook(cp, 32) ? &iram_[cp - 0xF000] : nullptr;
+    return bank_;
 }
 
-bool Machine::run_fast(const Decoded& d) {
-    std::uint8_t* g = fast_bank();
-    if (!g) return false;
-    return d.byte ? run_fast_w<true>(d, g) : run_fast_w<false>(d, g);
+// The general execution of the decoded instruction at the PC (Exec), with
+// SRST, the EXT/ATOMIC sequence state, the counts and due events.
+void Machine::run_general(const Decoded& d) {
+    const dis::Insn* insn = &insn_of(d);
+    const Op op = static_cast<Op>(d.op);
+    if (op == Op::Srst) {
+        ++instructions_;
+        cycles_ += 4;
+        reset(ResetKind::Software);
+        return;
+    }
+    Exec ex{*this, *insn, op, (d.flags & Decoded::kByte) != 0, static_cast<std::uint16_t>(ip_ + insn->size)};
+    try {
+        ex.run();
+        ex.commit_flags();
+        ip_ = ex.next_ip;
+    } catch (const TrapAbort& t) {
+        ex.commit_flags();  // as far as the instruction got
+        ip_ = static_cast<std::uint16_t>(ip_ + insn->size);
+        raise_trap(t.bit);
+    }
+    // EXT and ATOMIC: the sequence starts after this instruction.
+    if (op >= Op::Atomic && op <= Op::Extsr) {
+        ext_.advance(*insn);
+        if (ext_.reg >= 0) {
+            ext_.value = gpr(ext_.reg) & (ext_.kind == dis::ExtState::Kind::Page ? 0x3FF : 0xFF);
+            ext_.reg = -1;
+        }
+    } else if (ext_.left > 0 && --ext_.left == 0) {
+        ext_ = {};  // as ExtState::advance does for an instruction in the sequence
+    }
+    ++instructions_;
+    cycles_ += static_cast<std::uint64_t>(insn->size + ex.extra_cycles);
+    run_due_events();
+}
+
+// ---- Dispatch --------------------------------------------------------------
+//
+// Each decoded instruction carries the index of its handler (Decoded::handler,
+// an index so that an entry stays one cache line): the general execution, or
+// a direct implementation of its form and width. A direct one runs the
+// general execution where its operands leave the simple case (the register
+// bank outside IRAM or watched, a misaligned word).
+
+constexpr int kForms = kNop + 1;
+
+struct Dispatch {
+    template <bool B, int K>
+    static void form(Machine& m, const Machine::Decoded& d) {
+        std::uint8_t* g = m.bank();
+        if (!g || !m.run_form<B, K>(d, g)) m.run_general(d);
+    }
+    static void general(Machine& m, const Machine::Decoded& d) { m.run_general(d); }
+    template <std::size_t... I>
+    static constexpr std::array<Machine::Handler, sizeof...(I)> make(std::index_sequence<I...>) {
+        return {(I % kForms == kSlow ? &general : &form<(I >= kForms), static_cast<int>(I % kForms)>)...};
+    }
+};
+
+namespace {
+// By Decoded::handler: the general execution at 0 and kForms, the forms on words, then on bytes.
+constexpr std::array<Machine::Handler, 2 * kForms> kHandlers = Dispatch::make(std::make_index_sequence<2 * kForms>{});
+}  // namespace
+
+void Machine::classify(Decoded& d, const dis::Insn& in) const {
+    const OpInfo info = op_table()[static_cast<std::size_t>(in.form - isa::all_forms().data())];
+    d.op = static_cast<std::uint8_t>(info.op);
+    d.size = in.size;
+    d.flags = info.byte ? Decoded::kByte : 0;
+    if (in.nops > 1 && in.ops[1].cls == Cls::Rw) d.flags |= Decoded::kRw1;
+    const std::uint8_t form = fast_paths_ ? fast_form(in, info.op) : kSlow;
+    d.handler = static_cast<std::uint8_t>(form + (info.byte ? kForms : 0));
+    d.v0 = in.nops > 0 ? static_cast<std::uint16_t>(in.ops[0].value) : 0;
+    d.v1 = in.nops > 1 ? static_cast<std::uint16_t>(in.ops[1].value) : 0;
+    d.x0 = in.nops > 0 ? in.ops[0].aux : 0;
+    d.x1 = in.nops > 1 ? in.ops[1].aux : 0;
+    if (info.op == Op::Jmpr && in.nops == 1) {  // JMPR rel: cc_UC
+        d.v1 = d.v0;
+        d.v0 = 0;
+    }
+}
+
+void Machine::set_fast_paths(bool on) {
+    fast_paths_ = on;
+    forget_all_code();  // classified with the other setting
 }
 
 Stop Machine::step() {
@@ -1225,15 +1311,15 @@ Stop Machine::step() {
         run_events();
         return stop_pending_;
     }
-    if (fetch_hook(cur_pc_) && on_fetch(cur_pc_))
+    if (fetch_hook(cur_pc_) && on_fetch_(cur_pc_))
         return Stop::Breakpoint;
 
     if (ip_ & 1) {
         raise_trap(kIllina);
         return Stop::None;
     }
-    const Decoded* dec = decode_fast(cur_pc_);
-    if (!dec) {
+    const Decoded* d = decode_fast(cur_pc_);
+    if (!d) {
         const std::uint8_t b0 = peek8(cur_pc_);
         const bool protected_op = b0 == 0xA5 || b0 == 0xA7 || b0 == 0x87 || b0 == 0x97 || b0 == 0xB5 || b0 == 0xB7;
         if (stop_on_undefined && !protected_op) return Stop::Undefined;
@@ -1243,56 +1329,19 @@ Stop Machine::step() {
         ++instructions_;
         return stop_pending_;
     }
-    if (dec->fast && fast_paths && run_fast(*dec)) return stop_pending_;
-    const dis::Insn* insn = &dec->insn;
-    const Op op = static_cast<Op>(dec->op);
-    if (op == Op::Srst) {
-        ++instructions_;
-        cycles_ += 4;
-        reset(ResetKind::Software);
-        return stop_pending_;
-    }
-    Exec ex{*this, *insn, op, dec->byte, static_cast<std::uint16_t>(ip_ + insn->size)};
-    // EXT and ATOMIC: the sequence starts after this instruction.
-    const bool starts_sequence = dec->seq;
-    try {
-        ex.run();
-        ex.commit_flags();
-        ip_ = ex.next_ip;
-    } catch (const TrapAbort& t) {
-        ex.commit_flags();  // as far as the instruction got
-        ip_ = static_cast<std::uint16_t>(ip_ + insn->size);
-        raise_trap(t.bit);
-    }
-    if (starts_sequence) {
-        ext_.advance(*insn);
-        if (ext_.reg >= 0) {
-            ext_.value = gpr(ext_.reg) & (ext_.kind == dis::ExtState::Kind::Page ? 0x3FF : 0xFF);
-            ext_.reg = -1;
-        }
-    } else if (ext_.left > 0 && --ext_.left == 0) {
-        ext_ = {};  // as ExtState::advance does for an instruction in the sequence
-    }
-    ++instructions_;
-    cycles_ += static_cast<std::uint64_t>(insn->size + ex.extra_cycles);
-    run_due_events();
+    kHandlers[d->handler](*this, *d);
     return stop_pending_;
 }
 
-Stop Machine::run_plain(std::uint64_t cycle, std::uint64_t instructions) {
-    if (!fast_paths) return Stop::None;
-    // Breakpoint filters: their contents may change while running (a callback adds one), not the pointers.
-    const bool fetch_all = on_fetch && (fetch_skip || !fetch_filter);
-    const bool fetch_any = static_cast<bool>(on_fetch);
-    const std::uint8_t* const ff = fetch_filter;
-    const std::uint8_t* const fp = fetch_page_filter;
-    // The register bank, looked up again when CP or the watchpoints change.
-    Addr cp = kNoCode;
-    std::uint32_t gen = watch_gen_ - 1;
-    std::uint8_t* g = nullptr;
+Stop Machine::run_to(std::uint64_t cycle, std::uint64_t instructions) {
+    // The fetch hook before every instruction: step() calls it.
+    if (on_fetch_ && (fetch_skip || !fetch_filter_)) return Stop::None;
     while (cycles_ < cycle && instructions_ < instructions) {
-        if (stop_requested_ || pwrdn_ || pending_traps_ || idle_) break;
-        if (irq_dirty_) check_irq();
+        if (attention_) {
+            if (stop_requested_ || pwrdn_ || pending_traps_ || idle_) break;
+            if (irq_dirty_) check_irq();
+            attention_ = false;
+        }
         if (irq_best_ >= 0) {
             // What take_interrupt() would decide.
             const std::uint16_t p = psw();
@@ -1300,22 +1349,12 @@ Stop Machine::run_plain(std::uint64_t cycle, std::uint64_t instructions) {
                 break;
         }
         const Addr pc_now = pc();
-        if (fetch_any) {
-            const std::size_t i = (pc_now >> 1) & 0xFFFF;
-            if (fetch_all || ((!fp || fp[i >> 7]) && ff[i])) break;
-        }
         if (ip_ & 1) break;
         const Decoded* d = decode_fast(pc_now);
-        if (!d || !d->fast) break;
-        if (sfr_get(reg::CP) != cp || watch_gen_ != gen) {
-            cp = sfr_get(reg::CP);
-            gen = watch_gen_;
-            g = fast_bank();
-        }
-        if (!g) break;
+        if (!d || (d->flags & Decoded::kBp)) break;  // undefined, a possible breakpoint
         cur_pc_ = pc_now;
         stop_pending_ = Stop::None;
-        if (!(d->byte ? run_fast_w<true>(*d, g) : run_fast_w<false>(*d, g))) break;
+        kHandlers[d->handler](*this, *d);
         if (stop_pending_ != Stop::None) return stop_pending_;
     }
     return Stop::None;

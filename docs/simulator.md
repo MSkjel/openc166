@@ -300,10 +300,10 @@ dropped.
 
 | | |
 |---|---|
-| Decode cache | Decoded instructions by physical address, one cache line each; code in IRAM kept with the bytes it was decoded from. Writes forget the instructions they overlap; a remap, flash erase or snapshot load only marks the rest for a check of their bytes at the next use |
-| Bus routing | The device at each 256-byte block cached until the chip selects change; host reads and writes by blocks |
-| Direct paths | The common forms (MOV(B), ALU, shifts, MOVBZ/MOVBS, MUL, jumps, bit operations, calls, returns, PUSH/POP, EXT sequences) without the general operand machinery; same accesses, flags and cycles (tested against the general execution on random instructions) |
-| Plain runs | `run_until_cycle` and `continue` run instructions that need no interrupt, trap, breakpoint or checkpoint check in one loop |
+| Decode cache | Decoded instructions by physical address in 16-byte entries (handler, size, operands), the full decoding beside them; code in IRAM kept with the bytes it was decoded from. Writes forget the instructions they overlap; a remap, flash erase or snapshot load only marks the rest for a check of their bytes at the next use |
+| Dispatch | Each decoded instruction names its handler: the general execution, or a direct implementation of its form and width (MOV(B), ALU, shifts, MOVBZ/MOVBS, MUL, jumps, bit operations, calls, returns, PUSH/POP, EXT sequences) with the same accesses, flags and cycles (tested against the general execution on random instructions) |
+| Memory | The device at each 256-byte block cached until the chip selects change; RAM, and ROM or flash reading its array, read and written there directly; host reads and writes by blocks |
+| Runs | `run_until_cycle` and `continue` run instructions in one loop, which an interrupt, trap, IDLE, PWRDN, a possible breakpoint (marked in the decoded instruction) or a checkpoint ends |
 | Host timers | `oc166_sim_host_tick`, `oc166_sim_host_pwm`: periodic writes and interrupt requests applied inside `run_until_cycle`, where a run to their cycle would have stopped |
 
 ## Reverse execution

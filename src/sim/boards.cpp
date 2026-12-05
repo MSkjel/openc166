@@ -158,6 +158,7 @@ void Flash::write8(Addr a, std::uint8_t v) {
 void Flash::write16(Addr a, std::uint16_t v) { command(a, v); }
 
 void Flash::command(Addr a, std::uint16_t v) {
+    if (m_) m_->map_changed();  // reads may leave the array (direct_block)
     const std::uint32_t ca = command_address(a);
     const std::uint8_t c = static_cast<std::uint8_t>(v);
     const bool unlock1 = ca == (bus_width_ == 16 ? 0x555u : 0xAAAu) && c == 0xAA;
@@ -278,6 +279,7 @@ void Flash::event(Machine& m, std::uint32_t tag) {
     op_ = Op::None;
     erase_mask_ = 0;
     state_ = resume_;
+    m.map_changed();
     m.invalidate_code();
 }
 

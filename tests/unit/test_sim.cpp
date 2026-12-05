@@ -448,7 +448,7 @@ TEST_CASE("sim: the direct paths do what the general execution does") {
     for (std::size_t i = 0; i < rom.size(); i += 2) rom[i] = 0xCC;  // NOP everywhere: no traps from stray jumps
     Machine a(simple_board(rom));
     Machine b(simple_board(rom));
-    b.fast_paths = false;
+    b.set_fast_paths(false);
     a.watchdog_frozen = b.watchdog_frozen = true;
     Debugger da(a), db(b);
     std::vector<std::uint64_t> seen_a, seen_b;
@@ -536,6 +536,22 @@ TEST_CASE("sim: remaps drop the decoded code, the running instruction keeps its 
     CHECK(m->cycles() == 4 + 299 * 10 + 8 + 4);  // and the first DONE jump
 }
 
+TEST_CASE("sim: data read from ROM directly sees a poke") {
+    // The read goes to the ROM's 256-byte block directly; a poke copies the
+    // image's page (snapshots share it), so the block is mapped again.
+    auto m = load("MOV R4, 2000H\nMOV R5, 2000H", "DATA0 SECTION DATA AT 2000H\nDW 1234H\nDATA0 ENDS");
+    m->step();
+    CHECK(m->gpr(4) == 0x1234);
+    const Snapshot before = m->save();
+    const std::uint8_t w[2] = {0x78, 0x56};
+    m->poke(0x2000, w, 2);
+    m->step();
+    CHECK(m->gpr(5) == 0x5678);
+    m->load(before);
+    m->step();
+    CHECK(m->gpr(5) == 0x1234);
+}
+
 TEST_CASE("sim: the cached memory map follows chip select changes and snapshot loads") {
     Board b = simple_board(std::vector<std::uint8_t>(0x10000, 0xFF));
     auto latch = std::make_shared<Latch>("latch");
@@ -598,7 +614,7 @@ TEST_CASE("sim: the fast path executes like the generic one") {
         return std::make_unique<Machine>(std::move(b));
     };
     auto fast = make(), slow = make();
-    slow->fast_paths = false;
+    slow->set_fast_paths(false);
     const std::vector<std::string> wanted = {"ADD", "ADDB", "ADDC", "ADDCB", "SUB", "SUBB", "SUBC", "SUBCB",
                                              "CMP", "CMPB", "AND", "ANDB", "OR", "ORB", "XOR", "XORB",
                                              "MOV", "MOVB", "MOVBZ", "MOVBS", "SHL", "SHR", "ASHR", "ROL",

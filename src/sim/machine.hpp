@@ -39,6 +39,8 @@ public:
     explicit PagedImage(const std::vector<std::uint8_t>& v, std::size_t size = 0);
     std::size_t size() const { return size_; }
     std::uint8_t operator[](std::size_t i) const { return (*pages_[i / kPage])[i % kPage]; }
+    // Byte i in its page: the rest of the page follows it.
+    const std::uint8_t* at(std::size_t i) const { return pages_[i / kPage]->data() + i % kPage; }
     // Changes byte i, copying its page first if a snapshot shares it.
     void set(std::size_t i, std::uint8_t v) { page(i / kPage)[i % kPage] = v; }
     void fill(std::size_t start, std::size_t end, std::uint8_t v);
@@ -143,6 +145,14 @@ public:
     virtual std::uint8_t peek8(Addr a) { return read8(a); }
     // Loads bytes without side effects (a debugger or loader write).
     virtual void poke8(Addr a, std::uint8_t v) { write8(a, v); }
+    // The 256-byte block at 'a' (a multiple of 256) where CPU reads are
+    // plain loads from it, and with *writable set CPU writes plain stores,
+    // else nullptr. Valid until the device calls Machine::map_changed().
+    virtual std::uint8_t* direct_block(Addr a, bool* writable) {
+        (void)a;
+        (void)writable;
+        return nullptr;
+    }
     // peek8/poke8 over n bytes from 'a', all on this device.
     virtual void peek_block(Addr a, std::uint8_t* out, std::size_t n) {
         for (std::size_t i = 0; i < n; ++i) out[i] = peek8(a + static_cast<Addr>(i));
@@ -186,6 +196,11 @@ public:
     }
     void poke_block(Addr a, const std::uint8_t* data, std::size_t n) override {
         block(a, n, [&](std::size_t i, std::size_t off, std::size_t len) { std::memcpy(&mem_[off], data + i, len); });
+    }
+    std::uint8_t* direct_block(Addr a, bool* writable) override {
+        if (mask_ < 0xFF || mem_.size() % 256) return nullptr;  // a block would not be contiguous
+        *writable = true;
+        return &mem_[index(a)];
     }
     void save(StateWriter& w) const override { w.bytes(mem_); }
     void load(StateReader& r) override { r.bytes(mem_); }
@@ -236,6 +251,13 @@ public:
             const std::size_t i = (a + static_cast<Addr>(k)) & mask_;
             out[k] = i < img.size() ? img[i] : 0xFF;
         }
+    }
+    // Read-only: a poke copies the page first (the machine maps it again).
+    std::uint8_t* direct_block(Addr a, bool* writable) override {
+        const std::size_t i = a & mask_;
+        if (mask_ < 0xFF || i + 256 > image_->size()) return nullptr;
+        *writable = false;
+        return const_cast<std::uint8_t*>(image_->at(i));
     }
     void save(StateWriter& w) const override { w.shared(image_); }
     void load(StateReader& r) override { image_ = r.shared(); }
@@ -416,11 +438,14 @@ public:
     Stop run(std::uint64_t max_instructions);
     // Runs instructions while each one would be a whole step() on its own
     // (no interrupt, trap, idle or stop before it, no possible breakpoint
-    // at it, a form with a direct implementation), until the clock reaches
-    // 'cycle' or the count 'instructions'. Returns a stop raised by one of
-    // them (a watchpoint), else Stop::None; step() takes over where it ends.
-    Stop run_plain(std::uint64_t cycle, std::uint64_t instructions);
-    void request_stop() { stop_requested_ = true; }
+    // at it, a defined opcode), until the clock reaches 'cycle' or the count
+    // 'instructions'. Returns a stop raised by one of them (a watchpoint),
+    // else Stop::None; step() takes over where it ends.
+    Stop run_to(std::uint64_t cycle, std::uint64_t instructions);
+    void request_stop() {
+        stop_requested_ = true;
+        attention_ = true;
+    }
 
     // ---- State
     Addr pc() const { return (static_cast<Addr>(csp()) << 16) | ip_; }
@@ -454,8 +479,9 @@ public:
         // Only the interrupt control registers decide the pending request
         // (check_irq); PSW, written by most instructions, is read when taken.
         if (const std::uint8_t f = sfr_flags_[static_cast<std::size_t>(i)]) {
-            if (f & kSfrIc) irq_dirty_ = true;
+            if (f & kSfrIc) irq_changed();
             if (f & kSfrRoute) route_changed();
+            if (f & kSfrCp) bank_dirty_ = true;
         }
     }
     // The debugger's read and write of an SFR (SfrHook::peek and ::poke).
@@ -532,37 +558,32 @@ public:
     bool watchdog_enabled() const { return wdt_enabled_; }
 
     // ---- Debug support
-    // Called for every data access while set (watchpoints, tracing); with
-    // filter_access set, only for the ranges given by watch_access().
-    std::function<void(const Access&)> on_access;
-    bool filter_access = false;
-    void clear_watch_access() {
-        std::fill(watch_pages_.begin(), watch_pages_.end(), 0);
-        ++watch_gen_;
-    }
+    // 'hook' is called for data accesses (watchpoints, tracing): every one,
+    // or with 'filtered' only those in the ranges given by watch_access().
+    // An empty 'hook' removes it.
+    void set_access_hook(std::function<void(const Access&)> hook, bool filtered);
+    void clear_watch_access();
     void watch_access(Addr start, Addr end);
-    // Called before each instruction while set; return true to stop
-    // (breakpoints). Keep it cheap. With fetch_filter set, only where
-    // fetch_filter[(pc >> 1) & 0xFFFF] is not 0, or while fetch_skip is set.
-    std::function<bool(Addr pc)> on_fetch;
-    const std::uint8_t* fetch_filter = nullptr;
-    // Optional, with fetch_filter: fetch_filter[i] is looked at only where
-    // fetch_page_filter[i >> 7] is not 0.
-    const std::uint8_t* fetch_page_filter = nullptr;
+    // 'hook' is called before an instruction (breakpoints) and returns true
+    // to stop: before every one, or with 'filter' only where
+    // filter[(pc >> 1) & 0xFFFF] is not 0, or while fetch_skip is set. Call
+    // filter_changed() after changing the filter's contents. An empty 'hook'
+    // removes it.
+    void set_fetch_hook(std::function<bool(Addr pc)> hook, const std::uint8_t* filter);
+    void filter_changed() { forget_all_code(); }  // Decoded::bp
     bool fetch_skip = false;
-    // on_fetch is to be called at 'pc'.
+    // The fetch hook is to be called at 'pc'.
     bool fetch_hook(Addr pc) const {
-        if (!on_fetch) return false;
-        if (fetch_skip || !fetch_filter) return true;
-        const std::size_t i = (pc >> 1) & 0xFFFF;
-        return (!fetch_page_filter || fetch_page_filter[i >> 7]) && fetch_filter[i];
+        if (!on_fetch_) return false;
+        return fetch_skip || !fetch_filter_ || fetch_filter_[(pc >> 1) & 0xFFFF];
     }
     bool stop_on_unmodelled = false;
     // Data accesses take bus cycles (XBUS, BUSCONx); off: every access is free.
     bool bus_waits = false;
-    // The direct paths for common instructions (off: all through the
+    // The direct implementations of the common forms (off: all through the
     // general execution; for tests, which compare the two).
-    bool fast_paths = true;
+    void set_fast_paths(bool on);
+    bool fast_paths() const { return fast_paths_; }
     bool stop_on_undefined = false;
     // Unmodelled accesses, each address reported once.
     const std::vector<UnmodelledAccess>& unmodelled() const { return unmodelled_; }
@@ -603,6 +624,14 @@ public:
     // Forgets decoded instructions: a device whose contents change without
     // CPU writes (flash erase) calls it.
     void invalidate_code();
+    // A device's direct blocks (Device::direct_block) changed: the routing
+    // cache asks again.
+    void map_changed() {
+        if (++route_gen_ == 0) {  // wrapped: entries of generation 0 would be current
+            for (Route& r : routes_) r.gen = 0;
+            route_gen_ = 1;
+        }
+    }
     // Forgets the decoded instructions that overlap [a, a + size).
     void invalidate_range(Addr a, std::size_t size);
 
@@ -612,16 +641,27 @@ public:
     const dis::Insn* decode_ref(Addr a);
 
     // A decoded instruction with what the core needs to run it.
+    // A decoded instruction as the core runs it; the full decoding
+    // (dis::Insn, for the general execution) is kept beside it (insn_of()).
     struct Decoded {
-        std::uint8_t op = 0;  // the core's operation (cpu.cpp)
-        bool byte = false;    // operates on bytes
-        bool seq = false;     // starts an EXT or ATOMIC sequence
-        std::uint8_t fast = 0;  // a form run_fast() implements (cpu.cpp), 0: none
         // In the decode cache: the address and, in bits 24..31, the stamp it
         // was checked in (code_stamp_); kNoCode: empty.
         Addr key = 0xFFFFFFFF;
-        dis::Insn insn;
+        std::uint8_t handler = 0;  // index of its handler (cpu.cpp, Dispatch); 0: the general execution
+        std::uint8_t op = 0;       // the core's operation (cpu.cpp)
+        std::uint8_t size = 0;     // bytes
+        std::uint8_t flags = 0;    // kByte, kBp, kRw1
+        static constexpr std::uint8_t kByte = 1;  // operates on bytes
+        static constexpr std::uint8_t kBp = 2;    // the fetch filter is set at its address (a possible breakpoint)
+        static constexpr std::uint8_t kRw1 = 4;   // the second operand is Rw
+        // The first two operands' values (low 16 bits) and aux fields, for
+        // the direct forms (classify(): JMPR's condition is v0, always cc_UC
+        // without one, and its displacement v1).
+        std::uint16_t v0 = 0, v1 = 0;
+        std::uint8_t x0 = 0, x1 = 0;
     };
+    static_assert(sizeof(Decoded) == 16);
+    using Handler = void (*)(Machine&, const Decoded&);
 
 private:
     friend class Cpu;
@@ -631,18 +671,26 @@ private:
     std::uint16_t read16_full(Addr a);
     void write8_full(Addr a, std::uint8_t v);
     void write16_full(Addr a, std::uint16_t v);
-    // Runs the decoded instruction at the PC if it is one of the common
-    // forms with a direct implementation; false (nothing done) otherwise.
-    bool run_fast(const Decoded& d);
-    template <bool Byte>
-    bool run_fast_w(const Decoded& d, std::uint8_t* bank);
-    // The register bank for run_fast: in IRAM, no watchpoint over it; else nullptr.
-    std::uint8_t* fast_bank();
+    friend struct Dispatch;
+    // Runs the decoded instruction at the PC: the direct implementation of
+    // form K, width B, with the register bank 'bank'; false (nothing done)
+    // where only the general execution can (a misaligned word).
+    template <bool B, int K>
+    bool run_form(const Decoded& d, std::uint8_t* bank);
+    void run_general(const Decoded& d);
+    // The register bank for run_form: in IRAM, no watchpoint over it; else
+    // nullptr. Looked up again when CP, the access hook or the watchpoints
+    // change (bank_dirty_), as is psw_watched_.
+    std::uint8_t* bank() { return bank_dirty_ ? refresh_bank() : bank_; }
+    std::uint8_t* refresh_bank();
+    std::uint8_t* bank_ = nullptr;
+    bool bank_dirty_ = true;
+    bool psw_watched_ = false;  // psw_hook(), while !bank_dirty_
+    bool fast_paths_ = true;
 
     // Bus routing.
     Device* external_device(Addr a, int* cs);
     bool internal(Addr a, Region** region);
-    void bus_wait(Addr a, unsigned size);
     std::uint8_t bus_read8(Addr a);
     void bus_write8(Addr a, std::uint8_t v);
     std::uint16_t bus_read16(Addr a);
@@ -669,7 +717,7 @@ private:
     // The bus routing changed (SYSCON, XPERCON, BUSCONx, ADDRSELx, a chip
     // select, a snapshot): other devices may answer where code was decoded.
     void route_changed() {
-        ++route_gen_;
+        map_changed();
         drop_decode_cache();
     }
     // The device answering at 'a' (outside 0F000H-0FFFFH) and how many bytes
@@ -679,8 +727,15 @@ private:
     bool watched(Addr a, unsigned size) const {
         return watch_pages_[a >> 8] || watch_pages_[((a + size - 1) & 0xFFFFFF) >> 8];
     }
-    bool access_hook(Addr a, unsigned size) const { return on_access && (!filter_access || watched(a, size)); }
-    bool psw_hook() const { return on_access && (!filter_access || watch_pages_[reg::PSW >> 8]); }
+    bool access_hook(Addr a, unsigned size) const { return access_hooked_ && (!filter_access_ || watched(a, size)); }
+    bool psw_hook() const { return access_hooked_ && (!filter_access_ || watch_pages_[reg::PSW >> 8]); }
+    std::function<void(const Access&)> on_access_;
+    // Calls on_access_ (out of line: the hot paths keep no Access on their stack).
+    [[gnu::noinline]] void notify_access(AccessKind kind, Addr a, std::uint8_t size, std::uint16_t v, std::uint16_t old);
+    bool access_hooked_ = false;  // on_access_ is set
+    bool filter_access_ = false;
+    std::function<bool(Addr pc)> on_fetch_;
+    const std::uint8_t* fetch_filter_ = nullptr;
     bool in_iram(Addr a, unsigned size) const { return a >= iram_lo_ && a + size <= 0xFE00; }
 
     void install_core_hooks();
@@ -718,12 +773,19 @@ private:
 
     // Interrupts.
     bool irq_dirty_ = true;
+    // Set with irq_dirty_, a pending trap, IDLE, PWRDN or a stop request:
+    // run_to() looks at them only then.
+    bool attention_ = true;
+    void irq_changed() {
+        irq_dirty_ = true;
+        attention_ = true;
+    }
     int irq_best_ = -1;  // index into board_.interrupts of the best pending request
     int irq_best_level_ = 0;
     std::vector<int> ic_index_;  // per SFR/ESFR word: interrupt source, or -1 (512 entries)
     // Per SFR/ESFR word (sfr_index): an IC register; a register that moves
     // the bus routing (SYSCON, XPERCON, BUSCONx, ADDRSELx).
-    static constexpr std::uint8_t kSfrIc = 1, kSfrRoute = 2;
+    static constexpr std::uint8_t kSfrIc = 1, kSfrRoute = 2, kSfrCp = 4;
     std::array<std::uint8_t, 512> sfr_flags_{};
     Addr iram_lo_ = 0xF600;  // first IRAM byte that is not reserved or an ESFR
 
@@ -731,12 +793,21 @@ private:
         std::uint32_t gen = 0;
         Device* device = nullptr;
         int cs = 0;  // -1: on-chip region
+        std::uint8_t* direct = nullptr;  // the device's direct_block()
+        bool writable = false;           // direct takes writes too
+        std::uint8_t wait8 = 0, wait16 = 0;  // bus cycles of a byte, a word access (bus_waits)
     };
     std::vector<Route> routes_;  // by address >> 8
+    Route route_scratch_;        // route_entry() where routes_ cannot hold it
+    const Route& route_entry(Addr a);
+    void fill_route(Route& r, Addr a);
+    // Per 256-byte block: an instruction from it has been in the decode
+    // cache (never cleared), so writes there forget decoded code.
+    std::vector<std::uint8_t> code_pages_;
+    void code_written(Addr a, std::size_t size);
     std::uint32_t route_gen_ = 1;
     bool route_cacheable_ = true;  // every on-chip region covers whole pages
     std::vector<std::uint8_t> watch_pages_;  // by address >> 8: a watchpoint covers part of it
-    std::uint32_t watch_gen_ = 0;            // counts changes of watch_pages_
 
     // Watchdog: the counter is computed from the cycle count.
     bool wdt_enabled_ = true;
@@ -755,50 +826,59 @@ private:
     };
     std::vector<Event> events_;
     std::uint64_t event_seq_ = 0;
+    std::uint64_t next_event_ = ~std::uint64_t{0};  // the time of events_.front(), or never
+    void events_changed() { next_event_ = events_.empty() ? ~std::uint64_t{0} : events_.front().time; }
     void run_events();
     void run_due_events() {
-        if (!events_.empty() && events_.front().time <= cycles_) run_events();
+        if (next_event_ <= cycles_) run_events();
     }
 
-    // Decode cache by physical address, one cache line each. CPU writes and
-    // pokes forget the instructions they overlap. Anything that may change
-    // code without that (a flash erase, a remap, a snapshot load) moves
-    // code_stamp_ on: an entry of an older stamp is used again once its
-    // bytes are found unchanged.
-    struct alignas(64) CachedInsn {
-        Decoded d;
-    };
-    static_assert(sizeof(CachedInsn) == 64);
+    // Decode cache by physical address, with the full decodings beside it
+    // (decode_insns_). CPU writes and pokes forget the instructions they
+    // overlap. Anything that may change code without that (a flash erase, a
+    // remap, a snapshot load) moves code_stamp_ on: an entry of an older
+    // stamp is used again once its bytes are found unchanged.
     static constexpr Addr kNoCode = 0xFFFFFFFF;  // an odd address: never a hit
-    std::vector<CachedInsn> decode_cache_;
+    static constexpr std::size_t kDecodeCache = 1 << 17;
+    std::vector<Decoded> decode_cache_ = std::vector<Decoded>(kDecodeCache);
+    std::vector<dis::Insn> decode_insns_ = std::vector<dis::Insn>(kDecodeCache);
     Addr code_stamp_ = 0;  // in bits 24..31
     void drop_decode_cache() {
         code_stamp_ += 1u << 24;
         // Wrapped: entries of this stamp from 256 drops ago would be hits.
         // Only the keys go: the instruction running now may be one of them.
         if (code_stamp_ == 0)
-            for (CachedInsn& c : decode_cache_) c.d.key = kNoCode;
+            for (Decoded& d : decode_cache_) d.key = kNoCode;
     }
-    // Code in IRAM, by word from 0F000H: kept with the four bytes it was decoded from, used while they are unchanged.
-    struct IramInsn {
-        Decoded d;
-        std::uint32_t raw = 0;
-    };
-    std::vector<IramInsn> iram_code_ = std::vector<IramInsn>(0x800);
-    Decoded uncached_;            // decode_fast() of code in the SFRs
-    static constexpr std::size_t kDecodeCache = 1 << 17;
+    // Code in IRAM, by word from 0F000H: kept with the four bytes it was
+    // decoded from (iram_raw_), used while they are unchanged.
+    std::vector<Decoded> iram_code_ = std::vector<Decoded>(0x800);
+    std::vector<dis::Insn> iram_insns_ = std::vector<dis::Insn>(0x800);
+    std::vector<std::uint32_t> iram_raw_ = std::vector<std::uint32_t>(0x800);
+    Decoded uncached_;  // decode_fast() of code in the SFRs
+    dis::Insn uncached_insn_;
     const Decoded* decode_fast(Addr a) {
         a &= 0xFFFFFF;
-        const CachedInsn& c = decode_cache_[(a >> 1) % kDecodeCache];
-        if (c.d.key == (a | code_stamp_)) return &c.d;
+        const Decoded& d = decode_cache_[(a >> 1) % kDecodeCache];
+        if (d.key == (a | code_stamp_)) return &d;
         return decode_miss(a);
     }
     void forget_code(Addr a) {
-        CachedInsn& c = decode_cache_[(a >> 1) % kDecodeCache];
-        if ((c.d.key & 0xFFFFFF) == a) c.d.key = kNoCode;
+        Decoded& d = decode_cache_[(a >> 1) % kDecodeCache];
+        if ((d.key & 0xFFFFFF) == a) d.key = kNoCode;
+    }
+    // The full decoding of a decoded instruction from decode_fast().
+    const dis::Insn& insn_of(const Decoded& d) const {
+        if (&d >= decode_cache_.data() && &d < decode_cache_.data() + kDecodeCache)
+            return decode_insns_[static_cast<std::size_t>(&d - decode_cache_.data())];
+        if (&d >= iram_code_.data() && &d < iram_code_.data() + iram_code_.size())
+            return iram_insns_[static_cast<std::size_t>(&d - iram_code_.data())];
+        return uncached_insn_;
     }
     const Decoded* decode_miss(Addr a);
-    static void classify(Decoded& d);  // cpu.cpp
+    void classify(Decoded& d, const dis::Insn& in) const;  // cpu.cpp
+    // Forgets every decoded instruction (also those a stamp check would keep).
+    void forget_all_code();
     void poke8_raw(Addr a, std::uint8_t v);
 
     std::vector<UnmodelledAccess> unmodelled_;

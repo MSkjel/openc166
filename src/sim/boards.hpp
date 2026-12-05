@@ -95,6 +95,13 @@ public:
     void poke8(Addr a, std::uint8_t v) override;
     void peek_block(Addr a, std::uint8_t* out, std::size_t n) override;
     void poke_block(Addr a, const std::uint8_t* data, std::size_t n) override;
+    // Read-only, while the chip reads its array (no command or operation).
+    std::uint8_t* direct_block(Addr a, bool* writable) override {
+        const std::uint32_t o = a & mask_;
+        if (state_ != State::Read || mask_ < 0xFF || o + 256 > size_) return nullptr;
+        *writable = false;
+        return const_cast<std::uint8_t*>(image_->at(o));
+    }
     void attach(Machine& m) override { m_ = &m; }
     void reset(bool power_on) override;
     void save(StateWriter& w) const override;
