@@ -120,6 +120,7 @@ private:
 
     bool replaying_ = false;
     bool skip_bp_at_pc_ = false;
+    bool at_bp_ = false;  // stopped by a breakpoint at the current PC
     StopInfo hit_;  // filled by the hooks
 
     std::map<std::uint64_t, Snapshot> checkpoints_;  // by instruction count

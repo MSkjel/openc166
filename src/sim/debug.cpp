@@ -151,6 +151,7 @@ Stop Debugger::raw_step(bool stop_at_breakpoints, bool skip_current_breakpoint) 
     }
     skip_bp_at_pc_ = false;
     replaying_ = was_replaying;
+    at_bp_ = s == Stop::Breakpoint;
     if (!replaying_ && m_.instructions() > before) {
         // The newest checkpoint at or before now (after going back in time,
         // newer ones exist).
@@ -188,7 +189,9 @@ StopInfo Debugger::cont(std::uint64_t max_instructions) {
 
 StopInfo Debugger::run_until_cycle(std::uint64_t cycle) {
     hit_ = {};
-    bool first = true;
+    // Skip the breakpoint at the PC only when resuming from it: a run that ended
+    // by its cycle limit right at a breakpoint has not checked it yet.
+    bool first = at_bp_;
     while (m_.cycles() < cycle) {
         const Stop s = raw_step(true, first);
         first = false;
