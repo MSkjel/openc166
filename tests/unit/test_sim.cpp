@@ -111,7 +111,10 @@ TEST_CASE("sim: byte operations and GPR byte layout") {
     finish(*m);
     CHECK(m->gpr(5) == 0xFF80);
     CHECK(m->gpr(6) == 0x0080);
-    CHECK(psw_flags(*m) == E);  // MOVBZ: N cleared, E set for 80h
+    CHECK(psw_flags(*m) == 0);  // MOVBZ: N and E cleared (ISM: E always cleared)
+    m = load("MOVB RL4, #80H\nMOVBS R5, RL4");
+    finish(*m);
+    CHECK(psw_flags(*m) == N);
 }
 
 TEST_CASE("sim: multiply and divide") {
@@ -137,6 +140,15 @@ TEST_CASE("sim: multiply and divide") {
     m = load("MOV R5, #0\nDIVU R5");
     finish(*m);
     CHECK((psw_flags(*m) & V) == V);
+    // On overflow MD is left as it was; Z and N describe MDL.
+    m = load("MOV R4, #4000H\nMOV MDH, R4\nMOV R4, #0\nMOV MDL, R4\nMOV R5, #80H\nDIVL R5");
+    finish(*m);
+    CHECK(psw_flags(*m) == (V | Z));
+    CHECK(m->sfr_get(reg::MDH) == 0x4000);
+    CHECK(m->sfr_get(reg::MDL) == 0);
+    m = load("MOV R4, #8000H\nMOV MDL, R4\nMOV R5, #0\nDIVU R5");
+    finish(*m);
+    CHECK(psw_flags(*m) == (V | N));
 }
 
 TEST_CASE("sim: shifts and rotates") {
@@ -176,6 +188,11 @@ TEST_CASE("sim: bit instructions") {
     m = load("MOV R4, #1234H\nBFLDH R4, #0F0H, #0A0H\nBFLDL R4, #0FH, #0FH");
     finish(*m);
     CHECK(m->gpr(4) == 0xA23F);
+    // A 1 in the data sets its bit where the mask is 0 too.
+    m = load("MOV R4, #3E80H\nBFLDL R4, #55H, #3CH\nBFLDH R4, #7AH, #53H");
+    finish(*m);
+    CHECK(m->gpr(4) == 0x57BC);
+    CHECK(psw_flags(*m) == 0);
     // Bit-addressable RAM at 0FD00H.
     m = load("BSET 0FD02H.5\nMOV R4, 0FD02H");
     finish(*m);

@@ -200,6 +200,12 @@ they are not part of snapshots, so reverse execution does not replay them.
   the instruction set manual; an instruction that writes PSW itself
   (`POP PSW`, `BCLR PSW.3`) keeps the value written, not its flag
   update. They are checked by unit tests, not yet against a real C167 (design §6: the MiniMon oracle is the next step).
+  Where the manuals leave it open: a division that overflows leaves MDH:MDL
+  as they were and sets Z and N from MDL; DIV 8000H by 0FFFFH sets V (UM
+  §4.5 PSW, "result cannot be represented"; the ISM names only a zero divisor).
+  BFLDL/BFLDH write a 1 of the data even where the mask is 0; the
+  protected bits of UM Table 2-1, which take only the masked bits, are not
+  modelled.
 - Register banks in IRAM through CP; DPP paging; EXTR, EXTP(R), EXTS(R)
   and ATOMIC, which also block interrupts. The debugger steps a sequence as
   one unit.

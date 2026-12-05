@@ -411,14 +411,14 @@ void Exec::run() {
             }
             }
         }
-        std::uint16_t f = 0;
-        if (overflow) {
-            f |= V;
-        } else {
+        // On V the ISM calls MDH:MDL "not valid"; they are left as they were, and Z and N
+        // describe MDL as left, like the result otherwise (the manuals do not say more).
+        if (!overflow) {
             m.sfr_set(reg::MDL, static_cast<std::uint16_t>(q));
             m.sfr_set(reg::MDH, static_cast<std::uint16_t>(rem));
-            f |= nz(q, false);
         }
+        std::uint16_t f = nz(m.sfr_get(reg::MDL), false);
+        if (overflow) f |= V;
         m.sfr_set(reg::MDC, static_cast<std::uint16_t>(m.sfr_get(reg::MDC) | 0x10));
         flags(f, kFlags);
         extra_cycles += 18;
@@ -529,7 +529,8 @@ void Exec::run() {
         const int shift = info.op == Op::Bfldh ? 8 : 0;
         const std::uint16_t mask = static_cast<std::uint16_t>((o[1].value & 0xFF) << shift);
         const std::uint16_t data = static_cast<std::uint16_t>((o[2].value & 0xFF) << shift);
-        w = static_cast<std::uint16_t>((w & ~mask) | (data & mask));
+        // (byte AND NOT op2) OR op3: a 1 in op3 sets its bit even where op2 is 0 (ISM BFLDH, BFLDL)
+        w = static_cast<std::uint16_t>((w & ~mask) | data);
         flags(nz(w, false), kFlags);
         write(l, false, w);
         break;
@@ -549,8 +550,7 @@ void Exec::run() {
         const std::uint8_t s = static_cast<std::uint8_t>(read(src, true));
         const std::uint16_t r = info.op == Op::Movbz ? s : static_cast<std::uint16_t>(static_cast<std::int8_t>(s));
         Loc dst = loc(o[0], false);
-        std::uint16_t f = s == 0 ? Z : 0;
-        if (s == 0x80) f |= E;
+        std::uint16_t f = s == 0 ? Z : 0;  // E always cleared (ISM MOVBS, MOVBZ)
         if (info.op == Op::Movbs && (s & 0x80)) f |= N;
         flags(f, N | Z | E);
         write(dst, false, r);
