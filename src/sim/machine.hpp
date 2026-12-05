@@ -432,6 +432,9 @@ public:
     bool stop_on_unmodelled = false;
     // Data accesses take bus cycles (XBUS, BUSCONx); off: every access is free.
     bool bus_waits = false;
+    // The direct paths for common instructions (off: all through the
+    // general execution; for tests, which compare the two).
+    bool fast_paths = true;
     bool stop_on_undefined = false;
     // Unmodelled accesses, each address reported once.
     const std::vector<UnmodelledAccess>& unmodelled() const { return unmodelled_; }

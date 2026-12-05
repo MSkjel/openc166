@@ -982,7 +982,7 @@ Stop Machine::step() {
         ++instructions_;
         return stop_pending_;
     }
-    if (dec->fast && run_fast(*dec)) return stop_pending_;
+    if (dec->fast && fast_paths && run_fast(*dec)) return stop_pending_;
     const dis::Insn* insn = &dec->insn;
     const Op op = static_cast<Op>(dec->op);
     if (op == Op::Srst) {
@@ -1020,7 +1020,7 @@ Stop Machine::step() {
 
 Stop Machine::run_plain(std::uint64_t cycle, std::uint64_t instructions) {
     while (cycles_ < cycle && instructions_ < instructions) {
-        if (stop_requested_ || pwrdn_ || pending_traps_ || idle_) break;
+        if (stop_requested_ || pwrdn_ || pending_traps_ || idle_ || !fast_paths) break;
         check_irq();
         if (irq_best_ >= 0) {
             // What take_interrupt() would decide.

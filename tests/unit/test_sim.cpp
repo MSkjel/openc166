@@ -10,6 +10,9 @@
 #include "sim/machine.hpp"
 
 #include <memory>
+#include <random>
+
+#include "sim/debug.hpp"
 
 using namespace oc166::sim;
 
@@ -429,4 +432,91 @@ TEST_CASE("sim: chip selects route the external bus") {
     CHECK(latch->value == 0x5A);
     CHECK(m.describe(0xA000) == "CS3:latch");
     CHECK(m.describe(0xB000) == "CS0:rom");
+}
+
+TEST_CASE("sim: the direct paths do what the general execution does") {
+    // Two machines in the same state, one with the direct paths for common
+    // instructions and one without, run random instructions on random
+    // registers and memory (pointers mostly into IRAM); their states, and the
+    // accesses a watchpoint over part of IRAM sees, must stay the same.
+    std::mt19937 rng(166);
+    auto rnd = [&](std::uint32_t n) { return static_cast<std::uint32_t>(rng() % n); };
+    std::vector<std::uint8_t> rom(0x10000);
+    for (std::size_t i = 0; i < rom.size(); i += 2) rom[i] = 0xCC;  // NOP everywhere: no traps from stray jumps
+    Machine a(simple_board(rom));
+    Machine b(simple_board(rom));
+    b.fast_paths = false;
+    a.watchdog_frozen = b.watchdog_frozen = true;
+    Debugger da(a), db(b);
+    std::vector<std::uint64_t> seen_a, seen_b;
+    auto logger = [](std::vector<std::uint64_t>& v) {
+        return [&v](Machine&, const Access& x) {
+            v.push_back(static_cast<std::uint64_t>(x.address) | (static_cast<std::uint64_t>(x.kind) << 24) |
+                        (static_cast<std::uint64_t>(x.value) << 32) | (static_cast<std::uint64_t>(x.old) << 48));
+            return false;
+        };
+    };
+    da.add_watchpoint(0xF800, 0x100, 7, 0xFFFF, logger(seen_a));
+    db.add_watchpoint(0xF800, 0x100, 7, 0xFFFF, logger(seen_b));
+    const std::uint16_t syscon = a.sfr_get(reg::SYSCON), buscon0 = a.sfr_get(reg::BUSCON0);
+    int ran = 0;
+    for (int trial = 0; trial < 400000; ++trial) {
+        std::uint8_t code[4];
+        for (auto& x : code) x = static_cast<std::uint8_t>(rnd(256));
+        auto insn = oc166::dis::decode(code, 4, oc166::isa::Cpu::C167);
+        if (!insn) continue;
+        const auto mn = insn->mnemonic();
+        if (mn == "SRST" || mn == "IDLE" || mn == "PWRDN" || mn == "EINIT" || mn == "DISWDT") continue;
+        std::uint8_t ram[0x800];
+        for (auto& x : ram) x = static_cast<std::uint8_t>(rnd(256));
+        std::uint16_t gpr[16];
+        static const std::uint16_t edge[] = {0,      1,      2,      0x7F,   0x80,   0xFF,   0x7FFF,
+                                             0x8000, 0x8001, 0xFFFE, 0xFFFF, 0xFF10, 0xFE10, 0xFE12};  // PSW, CP, SP
+        for (auto& g : gpr) {
+            const std::uint32_t k = rnd(8);
+            g = k < 3   ? static_cast<std::uint16_t>(0xF600 + 2 * rnd(0x400))  // word pointer into IRAM
+                : k < 4 ? static_cast<std::uint16_t>(0xF600 + rnd(0x800))
+                : k < 6 ? edge[rnd(sizeof edge / sizeof edge[0])]
+                        : static_cast<std::uint16_t>(rnd(0x10000));
+        }
+        const std::uint16_t psw = static_cast<std::uint16_t>(rnd(0x20));
+        for (Machine* m : {&a, &b}) {
+            m->poke(0x1000, code, insn->size);
+            m->poke(0xF600, ram, sizeof ram);
+            // Random writes may have moved the bus routing: back to code at 0 on CS0.
+            m->sfr_set(reg::SYSCON, syscon);
+            m->sfr_set(reg::BUSCON0, buscon0);
+            for (int i = 0; i < 4; ++i) {
+                m->sfr_set(reg::BUSCON1 + 2 * i, 0);
+                m->sfr_set(reg::ADDRSEL1 + 2 * i, 0);
+                m->sfr_set(reg::DPP0 + 2 * i, static_cast<std::uint16_t>(i));
+            }
+            m->sfr_set(reg::CP, 0xFC00);
+            m->sfr_set(reg::SP, 0xFB00);
+            m->sfr_set(reg::STKOV, 0xF600);
+            m->sfr_set(reg::STKUN, 0xFC00);
+            m->set_csp(0);
+            m->set_ip(0x1000);
+            m->set_psw(psw);
+            for (int i = 0; i < 16; ++i) m->set_gpr(i, gpr[i]);
+        }
+        // Each machine steps twice: the instruction, then a trap it raised or
+        // a NOP.
+        for (int k = 0; k < 2; ++k) {
+            const Stop sa = a.step(), sb = b.step();
+            REQUIRE(sa == sb);
+        }
+        const Snapshot x = a.save(), y = b.save();
+        if (x.data != y.data || seen_a != seen_b) {
+            INFO(trial << ": " << oc166::dis::format(*insn, 0x1000, {}, {}) << " " << test::hex({code[0], code[1], code[2], code[3]}));
+            std::size_t at = 0;
+            while (at < x.data.size() && at < y.data.size() && x.data[at] == y.data[at]) ++at;
+            INFO("first difference at byte " << at << " of " << x.data.size());
+            CHECK(x.data == y.data);
+            CHECK(seen_a == seen_b);
+            break;
+        }
+        ++ran;
+    }
+    CHECK(ran > 100000);
 }
