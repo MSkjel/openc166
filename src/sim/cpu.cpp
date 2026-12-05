@@ -1018,6 +1018,29 @@ Stop Machine::step() {
     return stop_pending_;
 }
 
+Stop Machine::run_plain(std::uint64_t cycle, std::uint64_t instructions) {
+    while (cycles_ < cycle && instructions_ < instructions) {
+        if (stop_requested_ || pwrdn_ || pending_traps_ || idle_) break;
+        check_irq();
+        if (irq_best_ >= 0) {
+            // What take_interrupt() would decide.
+            const std::uint16_t p = psw();
+            if ((p & static_cast<std::uint16_t>(Psw::IEN)) && ext_.left == 0 && (irq_best_level_ >> 2) > (p >> 12))
+                break;
+        }
+        const Addr pc_now = pc();
+        if (on_fetch && (fetch_skip || !fetch_filter || fetch_filter[(pc_now >> 1) & 0xFFFF])) break;
+        if (ip_ & 1) break;
+        const Decoded* d = decode_fast(pc_now);
+        if (!d || !d->fast) break;
+        cur_pc_ = pc_now;
+        stop_pending_ = Stop::None;
+        if (!run_fast(*d)) break;
+        if (stop_pending_ != Stop::None) return stop_pending_;
+    }
+    return Stop::None;
+}
+
 Stop Machine::run(std::uint64_t max_instructions) {
     const std::uint64_t end = max_instructions ? instructions_ + max_instructions : ~std::uint64_t{0};
     // Interrupt entries and idle ticks are steps that run no instruction;

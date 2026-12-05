@@ -15,6 +15,9 @@
 #include <optional>
 #include <string>
 #include <type_traits>
+#include <typeindex>
+#include <typeinfo>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -312,6 +315,12 @@ public:
     Stop step();
     // Runs up to 'max_instructions' (0: no limit) until a stop.
     Stop run(std::uint64_t max_instructions);
+    // Runs instructions while each one would be a whole step() on its own
+    // (no interrupt, trap, idle or stop before it, no possible breakpoint
+    // at it, a form with a direct implementation), until the clock reaches
+    // 'cycle' or the count 'instructions'. Returns a stop raised by one of
+    // them (a watchpoint), else Stop::None; step() takes over where it ends.
+    Stop run_plain(std::uint64_t cycle, std::uint64_t instructions);
     void request_stop() { stop_requested_ = true; }
 
     // ---- State
@@ -446,9 +455,16 @@ public:
     // The first device of type T, or nullptr.
     template <class T>
     T* find_device() const {
+        auto it = device_cache_.find(std::type_index(typeid(T)));
+        if (it != device_cache_.end()) return static_cast<T*>(it->second);
+        T* found = nullptr;
         for (const auto& d : devices_)
-            if (auto* p = dynamic_cast<T*>(d.get())) return p;
-        return nullptr;
+            if (auto* p = dynamic_cast<T*>(d.get())) {
+                found = p;
+                break;
+            }
+        device_cache_.emplace(std::type_index(typeid(T)), found);
+        return found;
     }
     // Puts 'd' on chip select 'cs' (0..4), replacing what was there.
     void set_chip_select(int cs, std::shared_ptr<Device> d);
@@ -530,6 +546,7 @@ private:
 
     Board board_;
     std::vector<std::shared_ptr<Device>> devices_;
+    mutable std::unordered_map<std::type_index, void*> device_cache_;  // find_device()
     bool attached_ = false;  // devices added from now on are attached at once
     std::vector<std::uint8_t> iram_;  // 0F000H..0FFFFH (only iram_start..0FDFFH is RAM)
     std::array<std::uint16_t, 256> sfr_{};   // 0FE00H..0FFFFH

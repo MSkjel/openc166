@@ -105,6 +105,15 @@ public:
     // replay would not repeat).
     void clear_history();
 
+    // ---- Host inputs
+    // Something a host program does between instructions while
+    // run_until_cycle() runs: at the first stop of a run_until_cycle(due),
+    // i.e. after the step (an interrupt entry with the instruction after it)
+    // that reaches 'due'. Returns its next time, or 0 when done. Actions due
+    // together run in order of time, then of arming. Not in snapshots.
+    using HostAction = std::function<std::uint64_t(Machine&, std::uint64_t due)>;
+    void add_host_timer(std::uint64_t due, HostAction action);
+
 private:
     // Runs single machine steps until an instruction completes; returns the
     // stop. 'stop_at_breakpoints' is off while replaying.
@@ -128,6 +137,16 @@ private:
     bool replaying_ = false;
     bool at_bp_ = false;  // stopped by a breakpoint at the current PC
     StopInfo hit_;  // filled by the hooks
+
+    struct HostTimer {
+        std::uint64_t due;
+        std::uint64_t seq;
+        HostAction action;
+    };
+    std::vector<HostTimer> timers_;
+    std::uint64_t timer_seq_ = 0;
+    std::uint64_t timer_due_ = ~std::uint64_t{0};  // earliest due
+    void run_host_timers();
 
     std::map<std::uint64_t, Snapshot> checkpoints_;  // by instruction count
     std::uint64_t interval_ = 20000;

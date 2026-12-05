@@ -545,6 +545,23 @@ OC166_API int oc166_sim_load(oc166_sim *s, const oc166_snapshot *snap);
 OC166_API void oc166_snapshot_free(oc166_snapshot *snap);
 OC166_API uint64_t oc166_snapshot_instructions(const oc166_snapshot *snap);
 
+/* Host timers: inputs applied between instructions while
+ * oc166_sim_run_until_cycle() runs, where a run to their cycle would have
+ * stopped (after the step that reaches it), as a host program would apply
+ * them after that run. Not in snapshots.
+ * oc166_sim_host_tick: at 'first' and every 'period' cycles after it, the
+ * word 'value' is written to 'address' (no side effects, as
+ * oc166_sim_write) and the interrupt with control register 'ic' requested.
+ * oc166_sim_host_pwm: the period interrupt of PWM channel 'ch' (0..3), now
+ * and then after each period: while PWMCON0 runs the channel (PTRx), PIRx
+ * is set and, with PIEx, the interrupt 'ic' (PWMIC) requested; the next
+ * time is now + (PPx + 1) (x 64 with PTIx), or 'idle' cycles while the
+ * channel is stopped. Each time counts from the step where the last one
+ * ran. Return 0, or -1. */
+OC166_API int oc166_sim_host_tick(oc166_sim *s, uint64_t first, uint64_t period, uint32_t address, uint16_t value,
+                                  uint32_t ic);
+OC166_API int oc166_sim_host_pwm(oc166_sim *s, int ch, uint64_t idle, uint32_t pwmcon0, uint32_t pp, uint32_t ic);
+
 /* Interrupts: sets the request flag of the source whose control register
  * is at 'ic'; oc166_sim_nmi() requests the NMI trap. */
 OC166_API void oc166_sim_request_interrupt(oc166_sim *s, uint32_t ic);

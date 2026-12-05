@@ -172,6 +172,7 @@ void Machine::add_device(std::shared_ptr<Device> d) {
     if (auto* rom = dynamic_cast<Rom*>(d.get())) rom->machine = this;
     if (auto* stub = dynamic_cast<StubDevice*>(d.get())) stub->machine = this;
     devices_.push_back(d);
+    device_cache_.clear();
     if (attached_) d->attach(*this);
 }
 
@@ -254,7 +255,7 @@ std::uint16_t Machine::sfr_read(Addr a) {
     const std::uint16_t stored = sfr_get(a);
     SfrHook* h = hook(a);
     if (!h) {
-        report_unmodelled(a, false, stored, sfr_label(a));
+        if (!unmodelled_seen_.count(a & 0xFFFFFF)) report_unmodelled(a, false, stored, sfr_label(a));
         return stored;
     }
     return h->read ? h->read(*this, a, stored) : stored;
@@ -273,7 +274,7 @@ void Machine::sfr_write(Addr a, std::uint16_t v, std::uint16_t mask) {
     if (f & kSfrIc) irq_dirty_ = true;
     if (f & kSfrRoute) ++route_gen_;
     if (!h) {
-        report_unmodelled(a, true, v, sfr_label(a));
+        if (!unmodelled_seen_.count((a & 0xFFFFFF) | 0x1000000u)) report_unmodelled(a, true, v, sfr_label(a));
         return;
     }
     if (h->write) h->write(*this, a, old, value);

@@ -477,6 +477,34 @@ int oc166_sim_load(oc166_sim* s, const oc166_snapshot* snap) {
 void oc166_snapshot_free(oc166_snapshot* snap) { delete snap; }
 uint64_t oc166_snapshot_instructions(const oc166_snapshot* snap) { return snap ? snap->snap.instructions : 0; }
 
+int oc166_sim_host_tick(oc166_sim* s, uint64_t first, uint64_t period, uint32_t address, uint16_t value,
+                        uint32_t ic) {
+    if (!s || !period) return -1;
+    s->debugger->add_host_timer(first, [=](oc166::sim::Machine& m, std::uint64_t due) -> std::uint64_t {
+        const std::uint8_t b[2] = {static_cast<std::uint8_t>(value), static_cast<std::uint8_t>(value >> 8)};
+        m.poke(address, b, 2);
+        m.request_interrupt(ic);
+        return due + period;
+    });
+    return 0;
+}
+
+int oc166_sim_host_pwm(oc166_sim* s, int ch, uint64_t idle, uint32_t pwmcon0, uint32_t pp, uint32_t ic) {
+    if (!s || ch < 0 || ch > 3 || !idle) return -1;
+    auto period = [=](oc166::sim::Machine& m, std::uint64_t) -> std::uint64_t {
+        const std::uint16_t con = m.sfr_get(pwmcon0);
+        const bool running = (con >> ch) & 1;
+        if (running && ((con >> (8 + ch)) & 1)) {
+            m.sfr_set(pwmcon0, static_cast<std::uint16_t>(con | (1u << (12 + ch))));
+            m.request_interrupt(ic);
+        }
+        const std::uint64_t scale = (m.sfr_get(pwmcon0) >> (4 + ch)) & 1 ? 64 : 1;
+        return m.cycles() + (running ? (static_cast<std::uint64_t>(m.sfr_get(pp)) + 1) * scale : idle);
+    };
+    s->debugger->add_host_timer(period(*s->machine, 0), period);
+    return 0;
+}
+
 void oc166_sim_request_interrupt(oc166_sim* s, uint32_t ic) {
     if (s) s->machine->request_interrupt(ic);
 }

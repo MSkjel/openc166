@@ -232,6 +232,21 @@ StopInfo Debugger::run_until_cycle(std::uint64_t cycle) {
         if (first || replaying_) {
             s = raw_step(true, first);
         } else {
+            // Plain instructions in one go, each as a raw_step(true, false) of its own.
+            const std::uint64_t start = m_.instructions();
+            s = m_.run_plain(std::min(cycle, timer_due_), start < checkpoint_base_ ? start : next_checkpoint_);
+            const std::uint64_t ran = m_.instructions();
+            if (ran > start) {
+                at_bp_ = false;
+                if (ran >= next_checkpoint_ || ran < checkpoint_base_) checkpoint_due(ran);
+                if (m_.cycles() >= timer_due_) run_host_timers();
+                if (s != Stop::None) {
+                    StopInfo r = hit_;
+                    r.reason = s;
+                    return r;
+                }
+                continue;
+            }
             // raw_step(true, false), inline.
             const std::uint64_t before = m_.instructions();
             for (int guard = 0; guard < 64 && m_.instructions() == before; ++guard) {
@@ -243,6 +258,7 @@ StopInfo Debugger::run_until_cycle(std::uint64_t cycle) {
             if (n > before && (n >= next_checkpoint_ || n < checkpoint_base_)) checkpoint_due(n);
         }
         first = false;
+        if (m_.cycles() >= timer_due_) run_host_timers();
         if (s == Stop::Idle) {
             // Nothing will happen before the next input: let time pass.
             return {};
@@ -254,6 +270,29 @@ StopInfo Debugger::run_until_cycle(std::uint64_t cycle) {
         }
     }
     return {};
+}
+
+void Debugger::add_host_timer(std::uint64_t due, HostAction action) {
+    timers_.push_back({due, timer_seq_++, std::move(action)});
+    timer_due_ = std::min(timer_due_, due);
+}
+
+void Debugger::run_host_timers() {
+    for (;;) {
+        HostTimer* t = nullptr;
+        for (auto& x : timers_)
+            if (x.due <= m_.cycles() && (!t || x.due < t->due || (x.due == t->due && x.seq < t->seq))) t = &x;
+        if (!t) break;
+        const std::uint64_t next = t->action(m_, t->due);
+        if (next) {
+            t->due = next;
+            t->seq = timer_seq_++;
+        } else {
+            timers_.erase(timers_.begin() + (t - timers_.data()));
+        }
+    }
+    timer_due_ = ~std::uint64_t{0};
+    for (const auto& x : timers_) timer_due_ = std::min(timer_due_, x.due);
 }
 
 StopInfo Debugger::step_over(std::uint64_t max_instructions) {
