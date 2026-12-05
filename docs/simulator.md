@@ -243,7 +243,9 @@ they are not part of snapshots, so reverse execution does not replay them.
   at exact match times (mode 1 toggles the channel output, mode 3 sets it
   and the overflow clears it; modes 2 and 3 match once per period).
   Capture modes latch the timer on an input edge from a script
-  (`capcom_edge`). Double-register compare mode is not modelled.
+  (`capcom_edge`). Double-register compare mode: a bank 2 register
+  (CC8..CC15, CC24..CC31) in mode 0 whose bank 1 partner is in mode 1
+  toggles the partner's output too, once when both match together.
 - **SSC** as SPI master: transfers timed from `SSCBR`, `SSCTIR` and
   `SSCRIR`, the reply from a script (`on_ssc(reply)`, given the word sent
   and port P6 for the chip selects) or 0000H.
