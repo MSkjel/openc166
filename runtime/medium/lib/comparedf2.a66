@@ -152,11 +152,11 @@ ___ledf2:
 	CMP	R7, R6
 	ADDC	R11, #0
 ?LBB0_34:
-	MOV	R5, #1
-	CMP	R12, R15
-	JMP	cc_SLT, ?LBB0_36
-; %bb.35:                               ; %if.then9.i
 	MOV	R5, R4
+	CMP	R12, R15
+	JMP	cc_SGE, ?LBB0_36
+; %bb.35:                               ; %if.then9.i
+	MOV	R5, #1
 ?LBB0_36:
 	CMP	R12, R15
 	JMP	cc_NE, ?LBB0_42
@@ -169,11 +169,11 @@ ___ledf2:
 	CMP	R6, R7
 	ADDC	R11, #0
 ?LBB0_39:
-	MOV	R5, #1
-	CMP	R12, R15
-	JMP	cc_SGT, ?LBB0_41
-; %bb.40:                               ; %if.else15.i
 	MOV	R5, R4
+	CMP	R12, R15
+	JMP	cc_SLE, ?LBB0_41
+; %bb.40:                               ; %if.else15.i
+	MOV	R5, #1
 ?LBB0_41:
 	CMP	R12, R15
 	JMP	cc_EQ, ?LBB0_43
@@ -202,11 +202,11 @@ ___ledf2:
 	OR	R10, R12
 	OR	R10, R7
 	MOV	R5, #0
-	MOV	R4, #1
-	CMP	R10, #0
-	JMP	cc_NE, ?LBB0_49
-; %bb.48:                               ; %if.else18.i
 	MOV	R4, R5
+	CMP	R10, #0
+	JMP	cc_EQ, ?LBB0_49
+; %bb.48:                               ; %if.else18.i
+	MOV	R4, #1
 ?LBB0_49:
 	MOV	R6, [R0+]
 	MOV	R7, [R0+]
@@ -356,11 +356,11 @@ ___gedf2:
 	CMP	R7, R6
 	ADDC	R11, #0
 ?LBB1_35:
-	MOV	R5, #1
-	CMP	R12, R15
-	JMP	cc_SLT, ?LBB1_37
-; %bb.36:                               ; %if.then9.i
 	MOV	R5, R4
+	CMP	R12, R15
+	JMP	cc_SGE, ?LBB1_37
+; %bb.36:                               ; %if.then9.i
+	MOV	R5, #1
 ?LBB1_37:
 	CMP	R12, R15
 	JMP	cc_NE, ?LBB1_43
@@ -373,11 +373,11 @@ ___gedf2:
 	CMP	R6, R7
 	ADDC	R11, #0
 ?LBB1_40:
-	MOV	R5, #1
-	CMP	R12, R15
-	JMP	cc_SGT, ?LBB1_42
-; %bb.41:                               ; %if.else15.i
 	MOV	R5, R4
+	CMP	R12, R15
+	JMP	cc_SLE, ?LBB1_42
+; %bb.41:                               ; %if.else15.i
+	MOV	R5, #1
 ?LBB1_42:
 	CMP	R12, R15
 	JMP	cc_EQ, ?LBB1_44
@@ -406,11 +406,11 @@ ___gedf2:
 	OR	R10, R12
 	OR	R10, R7
 	MOV	R5, #0
-	MOV	R4, #1
-	CMP	R10, #0
-	JMP	cc_NE, ?LBB1_50
-; %bb.49:                               ; %if.else18.i
 	MOV	R4, R5
+	CMP	R10, #0
+	JMP	cc_EQ, ?LBB1_50
+; %bb.49:                               ; %if.else18.i
+	MOV	R4, #1
 ?LBB1_50:
 	MOV	R6, [R0+]
 	MOV	R7, [R0+]

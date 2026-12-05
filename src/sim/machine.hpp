@@ -7,6 +7,7 @@
 #include "disasm.hpp"
 #include "isa/isa_types.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -25,6 +26,40 @@ namespace oc166::sim {
 
 using Addr = std::uint32_t;  // physical 24-bit address
 
+// ---- Paged images ----------------------------------------------------------
+
+// The contents of a ROM or flash in 4 KB pages. Devices keep it behind a
+// shared_ptr that snapshots share: the first change after a save or a load
+// copies the table of pages, then only the pages it changes, not the image
+// (copying a 1 MB flash image per snapshot load was most of what a
+// calibration write cost).
+class PagedImage {
+public:
+    static constexpr std::size_t kPage = 4096;
+    explicit PagedImage(const std::vector<std::uint8_t>& v, std::size_t size = 0);
+    std::size_t size() const { return size_; }
+    std::uint8_t operator[](std::size_t i) const { return (*pages_[i / kPage])[i % kPage]; }
+    // Changes byte i, copying its page first if a snapshot shares it.
+    void set(std::size_t i, std::uint8_t v) { page(i / kPage)[i % kPage] = v; }
+    void fill(std::size_t start, std::size_t end, std::uint8_t v);
+    std::vector<std::uint8_t> flat() const;
+
+    // Copy on write: the image behind 'p', unshared from snapshots.
+    static PagedImage& writable(std::shared_ptr<PagedImage>& p) {
+        if (p.use_count() > 1) p = std::make_shared<PagedImage>(*p);
+        return *p;
+    }
+
+private:
+    using Page = std::array<std::uint8_t, kPage>;
+    Page& page(std::size_t n) {
+        if (pages_[n].use_count() > 1) pages_[n] = std::make_shared<Page>(*pages_[n]);
+        return *pages_[n];
+    }
+    std::vector<std::shared_ptr<Page>> pages_;
+    std::size_t size_ = 0;
+};
+
 // ---- Serialization for snapshots ------------------------------------------
 
 class StateWriter {
@@ -41,17 +76,17 @@ public:
     }
     // A large buffer that may be shared with the live machine (flash
     // contents): the snapshot keeps a reference instead of a copy.
-    void shared(std::shared_ptr<const std::vector<std::uint8_t>> p) {
+    void shared(std::shared_ptr<PagedImage> p) {
         put<std::uint64_t>(shared_.size());
         shared_.push_back(std::move(p));
     }
     std::vector<std::uint8_t> data;
-    std::vector<std::shared_ptr<const std::vector<std::uint8_t>>> shared_;
+    std::vector<std::shared_ptr<PagedImage>> shared_;
 };
 
 class StateReader {
 public:
-    StateReader(const std::vector<std::uint8_t>& d, const std::vector<std::shared_ptr<const std::vector<std::uint8_t>>>& s)
+    StateReader(const std::vector<std::uint8_t>& d, const std::vector<std::shared_ptr<PagedImage>>& s)
         : data_(d), shared_(s) {}
     template <class T>
     T get() {
@@ -69,12 +104,12 @@ public:
         const std::uint8_t* p = take(n);
         v.assign(p, p + n);
     }
-    std::shared_ptr<const std::vector<std::uint8_t>> shared() { return shared_.at(get<std::uint64_t>()); }
+    std::shared_ptr<PagedImage> shared() { return shared_.at(get<std::uint64_t>()); }
 
 private:
     const std::uint8_t* take(std::size_t n);
     const std::vector<std::uint8_t>& data_;
-    const std::vector<std::shared_ptr<const std::vector<std::uint8_t>>>& shared_;
+    const std::vector<std::shared_ptr<PagedImage>>& shared_;
     std::size_t pos_ = 0;
 };
 
@@ -83,7 +118,7 @@ struct Snapshot {
     std::uint64_t cycles = 0;
     std::uint64_t instructions = 0;
     std::vector<std::uint8_t> data;
-    std::vector<std::shared_ptr<const std::vector<std::uint8_t>>> shared;
+    std::vector<std::shared_ptr<PagedImage>> shared;
 };
 
 class Machine;
@@ -108,6 +143,13 @@ public:
     virtual std::uint8_t peek8(Addr a) { return read8(a); }
     // Loads bytes without side effects (a debugger or loader write).
     virtual void poke8(Addr a, std::uint8_t v) { write8(a, v); }
+    // peek8/poke8 over n bytes from 'a', all on this device.
+    virtual void peek_block(Addr a, std::uint8_t* out, std::size_t n) {
+        for (std::size_t i = 0; i < n; ++i) out[i] = peek8(a + static_cast<Addr>(i));
+    }
+    virtual void poke_block(Addr a, const std::uint8_t* data, std::size_t n) {
+        for (std::size_t i = 0; i < n; ++i) poke8(a + static_cast<Addr>(i), data[i]);
+    }
     virtual void reset(bool power_on) { (void)power_on; }
     virtual void save(StateWriter&) const {}
     virtual void load(StateReader&) {}
@@ -133,10 +175,17 @@ public:
     std::string name() const override { return name_; }
     std::uint8_t read8(Addr a) override { return mem_[index(a)]; }
     void write8(Addr a, std::uint8_t v) override { mem_[index(a)] = v; }
+    // As two byte accesses, without two virtual calls.
     std::uint16_t read16(Addr a) override { return static_cast<std::uint16_t>(mem_[index(a)] | (mem_[index(a + 1)] << 8)); }
     void write16(Addr a, std::uint16_t v) override {
         mem_[index(a)] = static_cast<std::uint8_t>(v);
         mem_[index(a + 1)] = static_cast<std::uint8_t>(v >> 8);
+    }
+    void peek_block(Addr a, std::uint8_t* out, std::size_t n) override {
+        block(a, n, [&](std::size_t i, std::size_t off, std::size_t len) { std::memcpy(out + i, &mem_[off], len); });
+    }
+    void poke_block(Addr a, const std::uint8_t* data, std::size_t n) override {
+        block(a, n, [&](std::size_t i, std::size_t off, std::size_t len) { std::memcpy(&mem_[off], data + i, len); });
     }
     void save(StateWriter& w) const override { w.bytes(mem_); }
     void load(StateReader& r) override { r.bytes(mem_); }
@@ -146,6 +195,21 @@ private:
     std::size_t index(Addr a) const {
         const std::size_t n = mem_.size();
         return (n & (n - 1)) == 0 ? (a & mask_) & (n - 1) : (a & mask_) % n;
+    }
+    // Calls f(index, offset in mem_, length) for the stretches of [a, a + n)
+    // that are contiguous in mem_.
+    template <class F>
+    void block(Addr a, std::size_t n, F f) {
+        const bool low_bits = ((static_cast<std::size_t>(mask_) + 1) & mask_) == 0;
+        for (std::size_t i = 0; i < n;) {
+            const Addr x = a + static_cast<Addr>(i);
+            const std::size_t off = index(x);
+            std::size_t len = 1;
+            if (low_bits)
+                len = std::min({n - i, mem_.size() - off, static_cast<std::size_t>(mask_) + 1 - (x & mask_)});
+            f(i, off, len);
+            i += len;
+        }
     }
     std::string name_;
     std::vector<std::uint8_t> mem_;
@@ -158,7 +222,7 @@ private:
 class Rom : public Device {
 public:
     Rom(std::string name, std::vector<std::uint8_t> image, Addr mask)
-        : name_(std::move(name)), image_(std::make_shared<std::vector<std::uint8_t>>(std::move(image))), mask_(mask) {}
+        : name_(std::move(name)), image_(std::make_shared<PagedImage>(image)), mask_(mask) {}
     std::string name() const override { return name_; }
     std::uint8_t read8(Addr a) override {
         const std::size_t i = a & mask_;
@@ -166,32 +230,48 @@ public:
     }
     void write8(Addr a, std::uint8_t v) override;
     void poke8(Addr a, std::uint8_t v) override;
+    void peek_block(Addr a, std::uint8_t* out, std::size_t n) override {
+        const PagedImage& img = *image_;
+        for (std::size_t k = 0; k < n; ++k) {
+            const std::size_t i = (a + static_cast<Addr>(k)) & mask_;
+            out[k] = i < img.size() ? img[i] : 0xFF;
+        }
+    }
     void save(StateWriter& w) const override { w.shared(image_); }
     void load(StateReader& r) override { image_ = r.shared(); }
-    const std::vector<std::uint8_t>& image() const { return *image_; }
+    std::vector<std::uint8_t> image() const { return image_->flat(); }
 
     Machine* machine = nullptr;  // for reporting writes
 
 protected:
     std::string name_;
-    std::shared_ptr<const std::vector<std::uint8_t>> image_;
+    std::shared_ptr<PagedImage> image_;
     Addr mask_;
 };
 
 // A device whose behaviour comes from callbacks (the Python binding uses it
 // for board devices written in Python). It keeps no snapshot state.
+// on_read/on_write are the bus accesses of the CPU and PEC. on_peek/on_poke
+// are the accesses without side effects: instruction fetch, PEC pointers and
+// the debugger's memory reads and writes. Without on_peek they read 0FFH,
+// without on_poke they are ignored, so a device whose reads have side
+// effects (a FIFO, a status register cleared by reading) stays safe.
 class CallbackDevice final : public Device {
 public:
     std::string device_name;
     std::function<std::uint8_t(Addr)> on_read;
     std::function<void(Addr, std::uint8_t)> on_write;
+    std::function<std::uint8_t(Addr)> on_peek;
+    std::function<void(Addr, std::uint8_t)> on_poke;
     std::string name() const override { return device_name; }
     std::uint8_t read8(Addr a) override { return on_read ? on_read(a) : 0xFF; }
     void write8(Addr a, std::uint8_t v) override {
         if (on_write) on_write(a, v);
     }
-    std::uint8_t peek8(Addr) override { return 0xFF; }
-    void poke8(Addr, std::uint8_t) override {}
+    std::uint8_t peek8(Addr a) override { return on_peek ? on_peek(a) : 0xFF; }
+    void poke8(Addr a, std::uint8_t v) override {
+        if (on_poke) on_poke(a, v);
+    }
 };
 
 // ---- SFR hooks -------------------------------------------------------------
@@ -204,6 +284,14 @@ struct SfrHook {
     // Called after a write: 'old' is the value before, 'value' the one stored
     // (already merged for byte writes). It may change the stored value.
     std::function<void(Machine&, Addr, std::uint16_t old, std::uint16_t value)> write;
+    // The debugger's view, without side effects: the value an instruction
+    // would read now (a running timer's count); default: the stored value.
+    std::function<std::uint16_t(Machine&, Addr)> peek;
+    // Called after a debugger write (Simulator.sfr[...] = v, write()) with
+    // the value stored, so that a peripheral follows its register as it would
+    // a CPU write (a timer stopped by T01CON = 0), without a CPU write's side
+    // effects otherwise.
+    std::function<void(Machine&, Addr, std::uint16_t value)> poke;
     // Bits the CPU cannot change (read-only bits keep their value).
     std::uint16_t readonly_mask = 0;
     bool modelled = true;
@@ -218,11 +306,13 @@ struct InterruptSource {
 };
 
 struct Region {
-    static constexpr int kAlways = -1, kXpenOnly = -2;
+    static constexpr int kAlways = -1, kXpenOnly = -2, kRomen = -3;
     Addr start = 0;
     Addr size = 0;
     // Enabled by this XPERCON bit (and SYSCON.XPEN); kXpenOnly: by SYSCON.XPEN
-    // alone (C167CR); kAlways: always.
+    // alone (C167CR); kAlways: always; kRomen: the on-chip mask ROM, mapped
+    // while SYSCON.ROMEN (bit 10) is set, in segment 0 or, with SYSCON.ROMS1
+    // (bit 12), in segment 1 ('start' is its segment-0 address).
     int xpercon_bit = kAlways;
     std::shared_ptr<Device> device;
 };
@@ -339,7 +429,7 @@ public:
     std::uint16_t csp() const { return sfr_get(reg::CSP); }
     void set_csp(std::uint16_t v) { sfr_set(reg::CSP, v & 0xFF); }
     std::uint16_t psw() const { return sfr_get(reg::PSW); }
-    void set_psw(std::uint16_t v) { sfr_set(reg::PSW, v); irq_dirty_ = true; }
+    void set_psw(std::uint16_t v) { sfr_set(reg::PSW, v); }
     std::uint16_t gpr(int n) const;
     void set_gpr(int n, std::uint16_t v);
     std::uint64_t cycles() const { return cycles_; }
@@ -361,10 +451,16 @@ public:
         const int i = sfr_index(a);
         if (i < 0) return;
         (a >= 0xFE00 ? sfr_[static_cast<std::size_t>(i - 256)] : esfr_[static_cast<std::size_t>(i)]) = v;
-        // Only the interrupt control registers decide the pending request.
-        if (sfr_flags_[static_cast<std::size_t>(i)] & kSfrIc) irq_dirty_ = true;
-        if (sfr_flags_[static_cast<std::size_t>(i)] & kSfrRoute) ++route_gen_;
+        // Only the interrupt control registers decide the pending request
+        // (check_irq); PSW, written by most instructions, is read when taken.
+        if (const std::uint8_t f = sfr_flags_[static_cast<std::size_t>(i)]) {
+            if (f & kSfrIc) irq_dirty_ = true;
+            if (f & kSfrRoute) route_changed();
+        }
     }
+    // The debugger's read and write of an SFR (SfrHook::peek and ::poke).
+    std::uint16_t sfr_peek(Addr a);
+    void sfr_poke(Addr a, std::uint16_t v);
     void set_hook(Addr sfr, SfrHook hook);
 
     // ---- Memory
@@ -402,13 +498,23 @@ public:
     std::uint8_t peek8(Addr a);
     std::uint16_t peek16(Addr a) { return static_cast<std::uint16_t>(peek8(a) | (peek8(a + 1) << 8)); }
     void poke8(Addr a, std::uint8_t v);
-    // Writes a block without side effects; the decode cache is cleared once.
+    // Writes a block without side effects.
     void poke(Addr a, const std::uint8_t* data, std::size_t size);
+    // peek8 over 'size' bytes.
+    void peek(Addr a, std::uint8_t* out, std::size_t size);
     // Name of what answers at 'a': "IRAM", "SFR", "CS0:flash", ...
     std::string describe(Addr a);
     // The 16-bit data address 'a' as the CPU would map it now (DPPs, or the
     // page or segment of an active EXTP/EXTS).
-    Addr data_address(std::uint16_t a) const;
+    Addr data_address(std::uint16_t a) const {
+        switch (ext_.kind) {
+        case dis::ExtState::Kind::Page: return ((ext_.value & 0x3FF) << 14) | (a & 0x3FFFu);
+        case dis::ExtState::Kind::Seg: return ((ext_.value & 0xFF) << 16) | a;
+        case dis::ExtState::Kind::None: break;
+        }
+        const std::uint16_t dpp = sfr_get(reg::DPP0 + 2 * (a >> 14));
+        return (static_cast<Addr>(dpp & 0x3FF) << 14) | (a & 0x3FFFu);
+    }
 
     // ---- Clock and events
     // Schedules 'tag' on 'device' 'delay' cycles from now.
@@ -497,8 +603,8 @@ public:
     // Forgets decoded instructions: a device whose contents change without
     // CPU writes (flash erase) calls it.
     void invalidate_code();
-    // Drops the cached instructions that cover byte 'a'.
-    void invalidate_code_at(Addr a);
+    // Forgets the decoded instructions that overlap [a, a + size).
+    void invalidate_range(Addr a, std::size_t size);
 
     // Decoded instruction at a physical address (cached).
     std::optional<dis::Insn> decode_at(Addr a);
@@ -511,7 +617,9 @@ public:
         bool byte = false;    // operates on bytes
         bool seq = false;     // starts an EXT or ATOMIC sequence
         std::uint8_t fast = 0;  // a form run_fast() implements (cpu.cpp), 0: none
-        Addr addr = 0xFFFFFFFF;  // in the decode cache: the address, or kNoCode (empty)
+        // In the decode cache: the address and, in bits 24..31, the stamp it
+        // was checked in (code_stamp_); kNoCode: empty.
+        Addr key = 0xFFFFFFFF;
         dis::Insn insn;
     };
 
@@ -558,6 +666,16 @@ private:
     // chip select, -1 for an on-chip region), cached per 256-byte page.
     Device* route(Addr a, int* cs);
     Device* route_slow(Addr a, int* cs);
+    // The bus routing changed (SYSCON, XPERCON, BUSCONx, ADDRSELx, a chip
+    // select, a snapshot): other devices may answer where code was decoded.
+    void route_changed() {
+        ++route_gen_;
+        drop_decode_cache();
+    }
+    // The device answering at 'a' (outside 0F000H-0FFFFH) and how many bytes
+    // from 'a' it surely keeps answering: to the end of its 4 KB block (chip
+    // select windows are 4 KB aligned), cut at any internal region's edge.
+    Device* block_device(Addr a, std::size_t* run);
     bool watched(Addr a, unsigned size) const {
         return watch_pages_[a >> 8] || watch_pages_[((a + size - 1) & 0xFFFFFF) >> 8];
     }
@@ -642,14 +760,25 @@ private:
         if (!events_.empty() && events_.front().time <= cycles_) run_events();
     }
 
-    // Decode cache by physical address; cleared on writes to cached code.
-    // One cache line each.
+    // Decode cache by physical address, one cache line each. CPU writes and
+    // pokes forget the instructions they overlap. Anything that may change
+    // code without that (a flash erase, a remap, a snapshot load) moves
+    // code_stamp_ on: an entry of an older stamp is used again once its
+    // bytes are found unchanged.
     struct alignas(64) CachedInsn {
         Decoded d;
     };
     static_assert(sizeof(CachedInsn) == 64);
-    static constexpr Addr kNoCode = 0xFFFFFFFF;
+    static constexpr Addr kNoCode = 0xFFFFFFFF;  // an odd address: never a hit
     std::vector<CachedInsn> decode_cache_;
+    Addr code_stamp_ = 0;  // in bits 24..31
+    void drop_decode_cache() {
+        code_stamp_ += 1u << 24;
+        // Wrapped: entries of this stamp from 256 drops ago would be hits.
+        // Only the keys go: the instruction running now may be one of them.
+        if (code_stamp_ == 0)
+            for (CachedInsn& c : decode_cache_) c.d.key = kNoCode;
+    }
     // Code in IRAM, by word from 0F000H: kept with the four bytes it was decoded from, used while they are unchanged.
     struct IramInsn {
         Decoded d;
@@ -661,8 +790,12 @@ private:
     const Decoded* decode_fast(Addr a) {
         a &= 0xFFFFFF;
         const CachedInsn& c = decode_cache_[(a >> 1) % kDecodeCache];
-        if (c.d.addr == a) return &c.d;
+        if (c.d.key == (a | code_stamp_)) return &c.d;
         return decode_miss(a);
+    }
+    void forget_code(Addr a) {
+        CachedInsn& c = decode_cache_[(a >> 1) % kDecodeCache];
+        if ((c.d.key & 0xFFFFFF) == a) c.d.key = kNoCode;
     }
     const Decoded* decode_miss(Addr a);
     static void classify(Decoded& d);  // cpu.cpp

@@ -19,7 +19,13 @@ include path.
   variable amount, soft float and double) and the C library. openc166
   links one only when the program needs a name it defines (`--lib`), so
   they cost nothing otherwise, and a program that defines a name itself
-  (`_write`, say) gets its own. Not linked with `-nodefaultlibs` or
+  (`_write`, say) gets its own. The 32-bit division and remainder take the
+  C167's divider (`DIVU`, then `DIVLU`; MDL, MDH and MDC change) when the
+  divisor is below 10000H, and a shift and subtract loop otherwise or for
+  a divisor of 0. With near data (the small and tiny models) a copy or
+  fill through a `_far` or `_huge` pointer calls `__hmemcpy`, `__hmemmove`
+  or `__hmemset`, which take `_huge` pointers. Not linked with
+  `-nodefaultlibs` or
   `-nostdlib`.
 - One runtime per memory model, which the driver picks by `-mabi=`: `lib/`
   for small, `tiny/lib/`, `medium/lib/`, `large/lib/` and `huge/lib/` for

@@ -41,9 +41,9 @@ ___fixunssfdi?F	PROC	FAR
 ?LBB0_4:
 	MOV	R7, R0
 	ADD	R7, #82
-	JNB	R10.0, ?LBB0_5
-	JMP	cc_UC, ?LBB0_8
-?LBB0_5:
+	CMP	R10, #0
+	JMP	cc_NE, ?LBB0_8
+; %bb.5:                                ; %if.end
 	MOV	[R0+#2], R8
 	MOV	[R0], R9
 	CALLS	SEG ___extendsfdf2, SOF ___extendsfdf2

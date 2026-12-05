@@ -48,6 +48,34 @@ const std::uint8_t* StateReader::take(std::size_t n) {
     return p;
 }
 
+// ---- Paged images ----------------------------------------------------------
+
+PagedImage::PagedImage(const std::vector<std::uint8_t>& v, std::size_t size) : size_(std::max(v.size(), size)) {
+    pages_.reserve((size_ + kPage - 1) / kPage);
+    for (std::size_t off = 0; off < size_; off += kPage) {
+        auto p = std::make_shared<Page>();
+        p->fill(0xFF);
+        if (off < v.size()) std::copy_n(v.begin() + static_cast<std::ptrdiff_t>(off), std::min(kPage, v.size() - off), p->begin());
+        pages_.push_back(std::move(p));
+    }
+}
+
+void PagedImage::fill(std::size_t start, std::size_t end, std::uint8_t v) {
+    for (std::size_t i = start; i < end && i < size_;) {
+        const std::size_t n = std::min(kPage - i % kPage, end - i);
+        Page& p = page(i / kPage);
+        std::fill_n(p.begin() + static_cast<std::ptrdiff_t>(i % kPage), n, v);
+        i += n;
+    }
+}
+
+std::vector<std::uint8_t> PagedImage::flat() const {
+    std::vector<std::uint8_t> v(size_);
+    for (std::size_t off = 0; off < size_; off += kPage)
+        std::copy_n(pages_[off / kPage]->begin(), std::min(kPage, size_ - off), v.begin() + static_cast<std::ptrdiff_t>(off));
+    return v;
+}
+
 // ---- ROM -------------------------------------------------------------------
 
 void Rom::write8(Addr a, std::uint8_t v) {
@@ -57,9 +85,7 @@ void Rom::write8(Addr a, std::uint8_t v) {
 void Rom::poke8(Addr a, std::uint8_t v) {
     const std::size_t i = a & mask_;
     if (i >= image_->size()) return;
-    // Snapshots share the image: copy it before the first change only.
-    if (image_.use_count() > 1) image_ = std::make_shared<std::vector<std::uint8_t>>(*image_);
-    const_cast<std::vector<std::uint8_t>&>(*image_)[i] = v;
+    PagedImage::writable(image_).set(i, v);
 }
 
 // ---- Boards ----------------------------------------------------------------
@@ -181,8 +207,7 @@ void Machine::set_chip_select(int cs, std::shared_ptr<Device> d) {
     if (cs < 0 || cs > 4) throw std::invalid_argument("chip select must be 0..4");
     add_device(d);
     board_.chip_selects[static_cast<std::size_t>(cs)] = std::move(d);
-    ++route_gen_;
-    std::fill(decode_cache_.begin(), decode_cache_.end(), CachedInsn{});
+    route_changed();
 }
 
 void Machine::reset(ResetKind kind) {
@@ -190,7 +215,7 @@ void Machine::reset(ResetKind kind) {
     // Registers to their reset values; RAM keeps its contents.
     sfr_.fill(0);
     esfr_.fill(0);
-    ++route_gen_;
+    route_changed();
     for (int i = 0; i < 4; ++i) sfr_set(reg::DPP0 + 2 * i, static_cast<std::uint16_t>(i));
     sfr_set(reg::CP, 0xFC00);
     sfr_set(reg::SP, 0xFC00);
@@ -229,10 +254,20 @@ void Machine::reset(ResetKind kind) {
     for (auto& d : devices_) d->reset(kind == ResetKind::PowerOn);
     wdt_enabled_ = true;
     watchdog_reload();
-    std::fill(decode_cache_.begin(), decode_cache_.end(), CachedInsn{});
 }
 
 // ---- SFRs ------------------------------------------------------------------
+
+std::uint16_t Machine::sfr_peek(Addr a) {
+    if ((a & ~1u) == reg::WDT) return wdt_value();
+    if (SfrHook* h = hook(a); h && h->peek) return h->peek(*this, a & ~1u);
+    return sfr_get(a);
+}
+
+void Machine::sfr_poke(Addr a, std::uint16_t v) {
+    sfr_set(a, v);
+    if (SfrHook* h = hook(a); h && h->poke) h->poke(*this, a & ~1u, v);
+}
 
 SfrHook* Machine::hook(Addr a) {
     a &= ~1u;
@@ -273,7 +308,7 @@ void Machine::sfr_write(Addr a, std::uint16_t v, std::uint16_t mask) {
     *p = value;
     const std::uint8_t f = sfr_flags_[static_cast<std::size_t>(sfr_index(a))];
     if (f & kSfrIc) irq_dirty_ = true;
-    if (f & kSfrRoute) ++route_gen_;
+    if (f & kSfrRoute) route_changed();
     if (!h) {
         if (!unmodelled_seen_.count((a & 0xFFFFFF) | 0x1000000u)) report_unmodelled(a, true, v, sfr_label(a));
         return;
@@ -380,7 +415,15 @@ void Machine::watch_access(Addr start, Addr end) {
 bool Machine::internal(Addr a, Region** region) {
     const bool xpen = sfr_get(reg::SYSCON) & 0x0004;
     const std::uint16_t xpercon = sfr_get(reg::XPERCON);
+    const std::uint16_t syscon = sfr_get(reg::SYSCON);
     for (auto& r : board_.internal) {
+        if (r.xpercon_bit == Region::kRomen) {
+            if (!(syscon & 0x0400)) continue;                               // ROMEN
+            const Addr base = r.start + ((syscon & 0x1000) ? 0x10000 : 0);  // ROMS1
+            if (a < base || a >= base + r.size) continue;
+            *region = &r;
+            return true;
+        }
         if (a < r.start || a >= r.start + r.size) continue;
         if (r.xpercon_bit >= 0 && !(xpen && (xpercon >> r.xpercon_bit) & 1)) continue;
         if (r.xpercon_bit == Region::kXpenOnly && !xpen) continue;
@@ -464,13 +507,22 @@ void Machine::bus_write16(Addr a, std::uint16_t v) {
     bus_write8(a + 1, static_cast<std::uint8_t>(v >> 8));
 }
 
-void Machine::invalidate_code() { std::fill(decode_cache_.begin(), decode_cache_.end(), CachedInsn{}); }
+void Machine::invalidate_code() { drop_decode_cache(); }
 
-void Machine::invalidate_code_at(Addr a) {
-    a &= 0xFFFFFE;
-    for (Addr x : {a, a - 2}) {
-        CachedInsn& c = decode_cache_[(x >> 1) % kDecodeCache];
-        if (c.d.addr == x) c.d.addr = kNoCode;
+// An instruction is up to 4 bytes from an even address, read within its
+// segment (decode_miss): the ones that start up to 3 bytes before 'a', in
+// the same segment. Writes that reach the SFRs can remap memory, so they
+// forget all; code in IRAM is checked against its bytes on every use.
+void Machine::invalidate_range(Addr a, std::size_t size) {
+    if (size == 0) return;
+    a &= 0xFFFFFF;
+    if (size >= 2 * kDecodeCache) return drop_decode_cache();
+    const Addr end = a + static_cast<Addr>(size);  // exclusive
+    if (a <= 0xFFFF && end > 0xF000 && (a < 0xF200 || end > 0xFE00)) return drop_decode_cache();
+    for (Addr w = a & ~1u; w < end; w += 2) {
+        const Addr y = w & 0xFFFFFF;
+        forget_code(y);
+        forget_code((y & 0xFF0000) | ((y - 2) & 0xFFFF));
     }
 }
 
@@ -478,13 +530,12 @@ void Machine::invalidate_code_at(Addr a) {
 void Machine::bus_wait(Addr a, unsigned size) {
     a &= 0xFFFFFF;
     if (a >= 0xF000 && a <= 0xFFFF) return;
-    Region* r = nullptr;
-    if (internal(a, &r)) {
+    int cs = 0;
+    route(a, &cs);
+    if (cs < 0) {  // on-chip (XBUS)
         cycles_ += 2;
         return;
     }
-    int cs = 0;
-    external_device(a, &cs);
     const std::uint16_t b = sfr_get(cs == 0 ? reg::BUSCON0 : static_cast<Addr>(reg::BUSCON1 + 2 * (cs - 1)));
     const unsigned btyp = (b >> 6) & 3;
     const unsigned states = ((btyp & 1) ? 3u : 2u) + (15u - (b & 15u)) + ((b & 0x20) ? 0u : 1u);
@@ -530,10 +581,7 @@ void Machine::write8_full(Addr a, std::uint8_t v) {
     } else {
         if (bus_waits) bus_wait(a, 1);
         bus_write8(a, v);
-        CachedInsn& c = decode_cache_[(a >> 1) % kDecodeCache];
-        if (c.d.addr == (a & ~1u)) c.d.addr = kNoCode;
-        CachedInsn& c2 = decode_cache_[((a >> 1) - 1) % kDecodeCache];
-        if (c2.d.addr == (a & ~1u) - 2) c2.d.addr = kNoCode;
+        invalidate_range(a, 1);
     }
     if (hooked) on_access({AccessKind::Write, a, 1, v, old});
 }
@@ -553,10 +601,7 @@ void Machine::write16_full(Addr a, std::uint16_t v) {
         sfr_write(a, v, 0xFFFF);
     } else {
         bus_write16(a, v);
-        for (Addr x : {a, a - 2, a + 2}) {
-            CachedInsn& c = decode_cache_[(x >> 1) % kDecodeCache];
-            if (c.d.addr == (x & ~1u)) c.d.addr = kNoCode;
-        }
+        invalidate_range(a, 2);
     }
     if (hooked) on_access({AccessKind::Write, a, 2, v, old});
 }
@@ -564,11 +609,7 @@ void Machine::write16_full(Addr a, std::uint16_t v) {
 std::uint8_t Machine::peek8(Addr a) {
     a &= 0xFFFFFF;
     if (a >= 0xF000 && a <= 0xFFFF) {
-        if (a >= 0xFE00 || a < 0xF200) {
-            std::uint16_t v = sfr_get(a);
-            if ((a & ~1u) == reg::WDT) v = wdt_value();
-            return static_cast<std::uint8_t>(v >> (8 * (a & 1)));
-        }
+        if (a >= 0xFE00 || a < 0xF200) return static_cast<std::uint8_t>(sfr_peek(a) >> (8 * (a & 1)));
         return a >= board_.iram_start ? iram_[a - 0xF000] : 0xFF;
     }
     int cs = 0;
@@ -578,11 +619,63 @@ std::uint8_t Machine::peek8(Addr a) {
 
 void Machine::poke8(Addr a, std::uint8_t v) {
     poke8_raw(a, v);
-    invalidate_code_at(a);
+    invalidate_range(a, 1);
+}
+
+Device* Machine::block_device(Addr a, std::size_t* run) {
+    Addr end = (a | 0xFFF) + 1;
+    auto cut = [&](Addr edge) {
+        if (edge > a && edge < end) end = edge;
+    };
+    for (const auto& r : board_.internal)
+        for (Addr base : {r.start, r.xpercon_bit == Region::kRomen ? r.start + 0x10000 : r.start}) {
+            cut(base);
+            cut(base + r.size);
+        }
+    *run = end - a;
+    int cs = 0;
+    return route(a, &cs);
+}
+
+void Machine::peek(Addr a, std::uint8_t* out, std::size_t size) {
+    for (std::size_t i = 0; i < size;) {
+        const Addr x = (a + static_cast<Addr>(i)) & 0xFFFFFF;
+        std::size_t run = 1;
+        Device* d = nullptr;
+        if (x >= iram_lo_ && x < 0xFE00) {
+            run = std::min<std::size_t>(0xFE00 - x, size - i);
+            std::copy_n(iram_.begin() + (x - 0xF000), run, out + i);
+        } else if (x >= 0xF000 && x <= 0xFFFF) {
+            out[i] = peek8(x);
+        } else if ((d = block_device(x, &run)) != nullptr) {
+            run = std::min(run, size - i);
+            d->peek_block(x, out + i, run);
+        } else {
+            run = std::min(run, size - i);
+            std::fill_n(out + i, run, std::uint8_t{0xFF});
+        }
+        i += run;
+    }
 }
 
 void Machine::poke(Addr a, const std::uint8_t* data, std::size_t size) {
-    for (std::size_t i = 0; i < size; ++i) poke8(a + static_cast<Addr>(i), data[i]);
+    for (std::size_t i = 0; i < size;) {
+        const Addr x = (a + static_cast<Addr>(i)) & 0xFFFFFF;
+        std::size_t run = 1;
+        if (x >= iram_lo_ && x < 0xFE00) {
+            run = std::min<std::size_t>(0xFE00 - x, size - i);
+            std::copy_n(data + i, run, iram_.begin() + (x - 0xF000));
+        } else if (x >= 0xF000 && x <= 0xFFFF) {
+            poke8_raw(x, data[i]);
+        } else if (Device* d = block_device(x, &run)) {
+            run = std::min(run, size - i);
+            d->poke_block(x, data + i, run);
+        } else {
+            run = std::min(run, size - i);
+        }
+        i += run;
+    }
+    invalidate_range(a, size);
 }
 
 void Machine::poke8_raw(Addr a, std::uint8_t v) {
@@ -590,17 +683,13 @@ void Machine::poke8_raw(Addr a, std::uint8_t v) {
     if (a >= 0xF000 && a <= 0xFFFF) {
         if (a >= 0xFE00 || a < 0xF200) {
             const int shift = 8 * (a & 1);
-            sfr_set(a, static_cast<std::uint16_t>((sfr_get(a) & ~(0xFF << shift)) | (v << shift)));
+            sfr_poke(a, static_cast<std::uint16_t>((sfr_peek(a) & ~(0xFF << shift)) | (v << shift)));
         } else if (a >= board_.iram_start) {
             iram_[a - 0xF000] = v;
         }
     } else {
-        Region* r = nullptr;
         int cs = 0;
-        if (internal(a, &r))
-            r->device->poke8(a, v);
-        else if (Device* d = external_device(a, &cs))
-            d->poke8(a, v);
+        if (Device* d = route(a, &cs)) d->poke8(a, v);
     }
 }
 
@@ -614,16 +703,6 @@ std::string Machine::describe(Addr a) {
     int cs = 0;
     Device* d = external_device(a, &cs);
     return "CS" + std::to_string(cs) + (d ? ":" + d->name() : std::string(":none"));
-}
-
-Addr Machine::data_address(std::uint16_t a) const {
-    switch (ext_.kind) {
-    case dis::ExtState::Kind::Page: return ((ext_.value & 0x3FF) << 14) | (a & 0x3FFFu);
-    case dis::ExtState::Kind::Seg: return ((ext_.value & 0xFF) << 16) | a;
-    case dis::ExtState::Kind::None: break;
-    }
-    const std::uint16_t dpp = sfr_get(reg::DPP0 + 2 * (a >> 14));
-    return (static_cast<Addr>(dpp & 0x3FF) << 14) | (a & 0x3FFFu);
 }
 
 void Machine::report_unmodelled(Addr a, bool write, std::uint16_t value, std::string what) {
@@ -854,8 +933,7 @@ void Machine::load(const Snapshot& s, bool replay) {
     if (SfrHook* h = hook(reg::SYSCON)) h->readonly_mask = einit_ ? 0x1FFF : 0;
     irq_dirty_ = true;
     stop_pending_ = Stop::None;
-    ++route_gen_;
-    std::fill(decode_cache_.begin(), decode_cache_.end(), CachedInsn{});
+    route_changed();
 }
 
 std::optional<dis::Insn> Machine::decode_at(Addr a) {
@@ -876,9 +954,21 @@ const Machine::Decoded* Machine::decode_miss(Addr a) {
     if (a >= iram_lo_ && a + 4 <= 0xFE00) {
         e = &iram_code_[(a - 0xF000) >> 1];
         std::memcpy(b, &iram_[a - 0xF000], 4);  // as peek8
-        if (e->d.addr == a && std::memcmp(&e->raw, b, 4) == 0) return &e->d;
+        if (e->d.key == a && std::memcmp(&e->raw, b, 4) == 0) return &e->d;
+    } else if ((a & 0xFF) <= 0xFC && route_cacheable_ && !(a >= 0xF000 && a <= 0xFFFF)) {
+        int cs = 0;
+        Device* dev = route(a, &cs);  // the 4 bytes in one 256-byte block: one device
+        if (dev)
+            dev->peek_block(a, b, 4);
+        else
+            std::memset(b, 0xFF, 4);
     } else {
         for (int i = 0; i < 4; ++i) b[i] = peek8((a & 0xFF0000) | ((a + static_cast<Addr>(i)) & 0xFFFF));
+    }
+    // Decoded before the stamp moved on, from the same bytes.
+    if ((c.d.key & 0xFFFFFF) == a && std::memcmp(b, c.d.insn.bytes, c.d.insn.size) == 0) {
+        c.d.key = a | code_stamp_;
+        return &c.d;
     }
     auto insn = dis::decode(b, 4, board_.cpu);
     if (!insn) return nullptr;
@@ -888,9 +978,9 @@ const Machine::Decoded* Machine::decode_miss(Addr a) {
     classify(d);
     if (e) {
         std::memcpy(&e->raw, b, 4);
-        e->d.addr = a;
+        e->d.key = a;
     } else if (&d == &c.d) {
-        c.d.addr = a;
+        c.d.key = a | code_stamp_;
     }
     return &d;
 }

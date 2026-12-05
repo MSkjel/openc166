@@ -55,69 +55,32 @@ _put:
 	PUBLIC	_vsprintf
 _vsprintf:
 ; %bb.0:                                ; %entry
-	SUB	R0, #4
 	MOV	R15, R14
 	MOV	R14, R13
-	MOV	[R0], R12
-	MOV	R4, #65534
-	MOV	[R0+#2], R4
-	MOV	R12, #_put
-	MOV	R13, R0
-	CALL	___c166_format
-	MOV	R5, [R0]
-	MOV	R1, #0
-	MOVB	[R5], RL1
-	ADD	R0, #4
+	MOV	R13, #65535
+	CALL	_vsnprintf
 	RET
 	PUBLIC	_snprintf
 _snprintf:
 ; %bb.0:                                ; %entry
-	MOV	[-R0], R6
-	SUB	R0, #6
-	MOV	R6, R13
+	SUB	R0, #2
 	MOV	R15, R0
-	ADD	R15, #8
+	ADD	R15, #2
 	MOV	[R0], R15
-	MOV	[R0+#2], R12
-	MOV	R4, R6
-	SUB	R4, #1
-	JMP	cc_NC, ?Ltmp1
-	MOV	R4, #0
-?Ltmp1:
-	MOV	[R0+#4], R4
-	MOV	R12, #_put
-	MOV	R13, R0
-	ADD	R13, #2
-	CALL	___c166_format
-	CMP	R6, #0
-	JMP	cc_EQ, ?LBB3_2
-; %bb.1:                                ; %if.then.i
-	MOV	R5, [R0+#2]
-	MOV	R1, #0
-	MOVB	[R5], RL1
-?LBB3_2:
-	ADD	R0, #6
-	MOV	R6, [R0+]
+	CALL	_vsnprintf
+	ADD	R0, #2
 	RET
 	PUBLIC	_sprintf
 _sprintf:
 ; %bb.0:                                ; %entry
-	SUB	R0, #6
+	SUB	R0, #2
 	MOV	R14, R13
 	MOV	R15, R0
-	ADD	R15, #6
+	ADD	R15, #2
 	MOV	[R0], R15
-	MOV	[R0+#2], R12
-	MOV	R4, #65534
-	MOV	[R0+#4], R4
-	MOV	R12, #_put
-	MOV	R13, R0
-	ADD	R13, #2
-	CALL	___c166_format
-	MOV	R5, [R0+#2]
-	MOV	R1, #0
-	MOVB	[R5], RL1
-	ADD	R0, #6
+	MOV	R13, #65535
+	CALL	_vsnprintf
+	ADD	R0, #2
 	RET
 	EXTRN	___c166_format : NEAR
 SPRINTF_PR	ENDS

@@ -10,7 +10,6 @@ _strchr:
 	MOV	R4, R12
 	MOVB	RL1, [R4]
 ?LBB0_1:
-	MOVBZ	R1, RL1
 	CMPB	RL1, RL5
 	JMP	cc_EQ, ?LBB0_5
 ; %bb.2:                                ; %if.end

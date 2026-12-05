@@ -29,9 +29,9 @@ __ZN16__llvm_libc_c1664math5tanhfEf?F	PROC	FAR
 	MOV	[-R0], R8
 	MOV	[-R0], R7
 	MOV	[-R0], R6
-	SUB	R0, #388
-	MOV	R6, [R0+#398]
-	MOV	R5, [R0+#396]
+	SUB	R0, #384
+	MOV	R6, [R0+#394]
+	MOV	R5, [R0+#392]
 	MOV	R4, R5
 	MOV	R10, R6
 	AND	R10, #32767
@@ -761,7 +761,7 @@ __ZN16__llvm_libc_c1664math5tanhfEf?F	PROC	FAR
 	MOV	R6, R5
 ?LBB1_20:
 	MOV	R5, R6
-	ADD	R0, #388
+	ADD	R0, #384
 	MOV	R6, [R0+]
 	MOV	R7, [R0+]
 	MOV	R8, [R0+]
@@ -777,43 +777,77 @@ __ZN16__llvm_libc_c1664math5tanhfEf?F	PROC	FAR
 	JMP	cc_NE, ?LBB1_25
 ; %bb.24:
 	CMP	R5, #0
-	JMP	cc_EQ, ?LBB1_29
+	JMP	cc_EQ, ?LBB1_28
 ?LBB1_25:
 	JB	R6.15, ?LBB1_27
 ; %bb.26:                               ; %if.then40
 	MOV	R4, #16256
-	MOV	[R0+#386], R4
+	MOV	[R0+#2], R4
 	MOV	R4, #0
-	MOV	[R0+#384], R4
-	MOV	R5, [R0+#384]
-	MOV	R10, [R0+#386]
-	MOV	R11, #32896
-	JMP	cc_UC, ?LBB1_28
+	MOV	[R0], R4
+	CALLS	SEG __ZN16__llvm_libc_c1666fputil26round_result_slightly_downIfEET_S2_, SOF __ZN16__llvm_libc_c1666fputil26round_result_slightly_downIfEET_S2_
+	JMP	cc_UC, ?LBB1_19
 ?LBB1_27:
 	MOV	R4, #49024
-	MOV	[R0+#386], R4
+	MOV	[R0+#2], R4
 	MOV	R4, #0
-	MOV	[R0+#384], R4
-	MOV	R5, [R0+#384]
-	MOV	R10, [R0+#386]
-	MOV	R11, #128
+	MOV	[R0], R4
+	CALLS	SEG __ZN16__llvm_libc_c1666fputil24round_result_slightly_upIfEET_S2_, SOF __ZN16__llvm_libc_c1666fputil24round_result_slightly_upIfEET_S2_
+	JMP	cc_UC, ?LBB1_19
 ?LBB1_28:
-	MOV	[R0+#6], R11
-	MOV	[R0+#4], R4
-	MOV	[R0+#2], R10
-	MOV	[R0], R5
-	CALLS	SEG ___addsf3, SOF ___addsf3
-	MOV	[R0+#386], R5
-	MOV	[R0+#384], R4
-	MOV	R6, [R0+#386]
-	MOV	R4, [R0+#384]
-	JMP	cc_UC, ?LBB1_20
-?LBB1_29:
 	AND	R6, #32768
 	OR	R6, #16256
 	MOV	R4, #0
 	JMP	cc_UC, ?LBB1_20
 __ZN16__llvm_libc_c1664math5tanhfEf?F	ENDP
+__ZN16__llvm_libc_c1666fputil26round_result_slightly_downIfEET_S2_:
+__ZN16__llvm_libc_c1666fputil26round_result_slightly_downIfEET_S2_?F	PROC	FAR
+; %bb.0:                                ; %entry
+	SUB	R0, #12
+	MOV	R4, [R0+#12]
+	MOV	R5, [R0+#14]
+	MOV	[R0+#10], R5
+	MOV	[R0+#8], R4
+	MOV	R4, [R0+#8]
+	MOV	R5, [R0+#10]
+	MOV	R10, #32896
+	MOV	[R0+#6], R10
+	MOV	R10, #0
+	MOV	[R0+#4], R10
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALLS	SEG ___addsf3, SOF ___addsf3
+	MOV	[R0+#10], R5
+	MOV	[R0+#8], R4
+	MOV	R5, [R0+#10]
+	MOV	R4, [R0+#8]
+	ADD	R0, #12
+	RETS
+__ZN16__llvm_libc_c1666fputil26round_result_slightly_downIfEET_S2_?F	ENDP
+__ZN16__llvm_libc_c1666fputil24round_result_slightly_upIfEET_S2_:
+__ZN16__llvm_libc_c1666fputil24round_result_slightly_upIfEET_S2_?F	PROC	FAR
+; %bb.0:                                ; %entry
+	SUB	R0, #12
+	MOV	R4, [R0+#12]
+	MOV	R5, [R0+#14]
+	MOV	[R0+#10], R5
+	MOV	[R0+#8], R4
+	MOV	R4, [R0+#8]
+	MOV	R5, [R0+#10]
+	MOV	R10, #128
+	MOV	[R0+#6], R10
+	MOV	R10, #0
+	MOV	[R0+#4], R10
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALLS	SEG ___addsf3, SOF ___addsf3
+	MOV	[R0+#10], R5
+	MOV	[R0+#8], R4
+	MOV	R5, [R0+#10]
+	MOV	R4, [R0+#8]
+	ADD	R0, #12
+	RETS
+__ZN16__llvm_libc_c1666fputil24round_result_slightly_upIfEET_S2_?F	ENDP
 TANHF_PR	ENDS
 TANHF_NC	SECTION	DATA WORD PUBLIC 'CNEARROM'
 	EVEN

@@ -35,13 +35,12 @@ _iscntrl:
 	MOV	R4, R5
 	CMP	R12, #32
 	ADDC	R4, #0
-	MOV	R10, #1
 	CMP	R12, #127
-	JMP	cc_EQ, ?LBB2_2
+	JMP	cc_NE, ?LBB2_2
 ; %bb.1:                                ; %entry
-	MOV	R10, R5
+	MOV	R5, #1
 ?LBB2_2:
-	OR	R4, R10
+	OR	R4, R5
 	RET
 	PUBLIC	_isdigit
 _isdigit:
@@ -116,28 +115,19 @@ _ispunct:
 	CMP	R5, #65442
 	JMP	cc_ULT, ?LBB10_2
 ; %bb.1:                                ; %land.rhs
-	MOV	R5, R12
-	AND	R5, #95
-	SUB	R5, #91
-	MOV	R4, #0
-	MOV	R10, R4
-	CMP	R5, #65510
-	ADDC	R10, #0
-	SUB	R12, #58
-	CMP	R12, #65526
-	ADDC	R4, #0
-	AND	R4, R10
+	CALL	_isalnum
+	XOR	R4, #1
 ?LBB10_2:
 	RET
 	PUBLIC	_isspace
 _isspace:
 ; %bb.0:                                ; %entry
 	MOV	R4, #0
-	MOV	R5, #1
-	CMP	R12, #32
-	JMP	cc_EQ, ?LBB11_2
-; %bb.1:                                ; %entry
 	MOV	R5, R4
+	CMP	R12, #32
+	JMP	cc_NE, ?LBB11_2
+; %bb.1:                                ; %entry
+	MOV	R5, #1
 ?LBB11_2:
 	SUB	R12, #9
 	CMP	R12, #5

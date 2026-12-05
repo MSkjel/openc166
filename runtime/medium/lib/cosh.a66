@@ -55,7 +55,8 @@ _cosh:
 ?LBB0_4:
 	MOV	R7, R0
 	ADD	R7, #98
-	JB	R4.0, ?LBB0_6
+	CMP	R4, #0
+	JMP	cc_NE, ?LBB0_6
 ; %bb.5:                                ; %if.then
 	MOV	[R0+#2], R6
 	MOV	[R0], R9

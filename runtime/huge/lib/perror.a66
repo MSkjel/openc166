@@ -16,7 +16,6 @@ _perror?F	PROC	FAR
 	EXTS	R13, #1
 	MOVB	RL4, [R12]
 	MOVBZ	R4, RL4
-	CMP	R4, #0
 	JMP	cc_EQ, ?LBB0_3
 ; %bb.2:                                ; %if.then
 	MOV	R14, #SOF (___c166_iob+12)
@@ -39,8 +38,7 @@ _perror?F	PROC	FAR
 	MOV	R14, #SEG (___c166_iob+12)
 	MOV	R13, #SOF (___c166_iob+12)
 	MOV	R12, #10
-	CALLS	SEG _fputc, SOF _fputc
-	RETS
+	JMPS	SEG _fputc, SOF _fputc
 _perror?F	ENDP
 PERROR_PR	ENDS
 PERROR_XC	SECTION	XCONST WORD PUBLIC 'CHUGEROM'

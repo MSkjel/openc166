@@ -35,7 +35,7 @@ _strstr?F	PROC	FAR
 	ADD	R10, #1
 	CMP	R1, #0
 	JMP	cc_NE, ?LBB0_4
-	JMP	cc_UC, ?LBB0_8
+	RETS
 ?LBB0_6:
 	MOVB	RL1, [R4+#1]
 	ADD	R4, #1

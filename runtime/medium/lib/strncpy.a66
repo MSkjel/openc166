@@ -19,7 +19,6 @@ _strncpy:
 	EXTS	R15, #1
 	MOVB	RL1, [R14]
 	MOVBZ	R1, RL1
-	CMP	R1, #0
 	JMP	cc_EQ, ?LBB0_4
 ; %bb.3:                                ; %for.body
 	ADD	R14, #1
@@ -34,7 +33,7 @@ _strncpy:
 	MOV	R12, R2
 	CMPD1	R10, #1
 	JMP	cc_NE, ?LBB0_2
-	JMP	cc_UC, ?LBB0_6
+	RET
 ?LBB0_4:
 	MOV	R1, #0
 	MOV	R13, R1

@@ -8,7 +8,7 @@ UDIVSI3_PR	SECTION	CODE WORD PUBLIC 'CPROGRAM'
 	PUBLIC	___udivsi3
 ___udivsi3:
 ___udivsi3?F	PROC	FAR
-; %bb.0:                                ; %entry
+; %bb.0:
 	SUB	R0, #8
 	MOV	R4, R0
 	ADD	R4, #4
@@ -28,44 +28,69 @@ ___udivsi3?F	PROC	FAR
 	RETS
 ___udivsi3?F	ENDP
 _divmod:
-; %bb.0:                                ; %entry
+; %bb.0:
 	MOV	[-R0], R9
 	MOV	[-R0], R8
 	MOV	[-R0], R7
 	MOV	[-R0], R6
-	MOV	R1, #0
 	MOV	R6, [R0+#10]
 	MOV	R7, [R0+#8]
-	MOV	R3, #32
-	MOV	R2, R1
-	MOV	R11, R1
-	MOV	R4, R1
-	MOV	R5, R1
+	MOV	R4, R14
+	MOV	R5, R15
+	ADD	R4, #65535
+	ADDC	R5, #65535
+	CMP	R5, #0
+	JMP	cc_UGE, ?LBB1_2
 ?LBB1_1:
-	SHL	R11, #1
-	BMOV	R11.0, R2.15
+	MOV MDL, R13
+	DIVU R14
+	MOV R5, MDL
+	MOV MDL, R12
+	DIVLU R14
+	MOV R4, MDL
+	MOV R10, MDH
+	MOV	R11, #0
+	EXTS	R6, #2
+	MOV	[R7+#2], R11
+	MOV	[R7], R10
+	JMP	cc_UC, ?LBB1_12
+?LBB1_2:
+	JMP	cc_NE, ?LBB1_4
+; %bb.3:
+	CMP	R4, #65535
+	JMP	cc_NE, ?LBB1_1
+?LBB1_4:
+	MOV	R11, #0
+	MOV	R3, #32
+	MOV	R2, R11
+	MOV	R1, R11
+	MOV	R4, R11
+	MOV	R5, R11
+?LBB1_5:
+	SHL	R1, #1
+	BMOV	R1.0, R2.15
 	SHL	R2, #1
 	BMOV	R2.0, R13.15
-	CMP	R11, R15
-	JMP	cc_EQ, ?LBB1_3
-; %bb.2:                                ; %for.body
-	MOV	R10, R1
-	CMP	R11, R15
+	CMP	R1, R15
+	JMP	cc_EQ, ?LBB1_7
+; %bb.6:                                ;   in Loop: Header=BB1_5 Depth=1
+	MOV	R10, R11
+	CMP	R1, R15
 	SUBC	R10, #65535
-	JMP	cc_UC, ?LBB1_4
-?LBB1_3:
-	MOV	R10, R1
+	JMP	cc_UC, ?LBB1_8
+?LBB1_7:
+	MOV	R10, R11
 	CMP	R2, R14
 	SUBC	R10, #65535
-?LBB1_4:
+?LBB1_8:
 	MOV	R8, R15
 	MOV	R9, R14
 	CMP	R10, #0
-	JMP	cc_NE, ?LBB1_6
-; %bb.5:                                ; %for.body
-	MOV	R8, R1
-	MOV	R9, R1
-?LBB1_6:
+	JMP	cc_NE, ?LBB1_10
+; %bb.9:                                ;   in Loop: Header=BB1_5 Depth=1
+	MOV	R8, R11
+	MOV	R9, R11
+?LBB1_10:
 	SHL	R13, #1
 	BMOV	R13.0, R12.15
 	SHL	R12, #1
@@ -74,13 +99,14 @@ _divmod:
 	SHL	R4, #1
 	OR	R4, R10
 	SUB	R2, R9
-	SUBC	R11, R8
+	SUBC	R1, R8
 	SUB	R3, #1
-	JMP	cc_NE, ?LBB1_1
-; %bb.7:                                ; %for.cond.cleanup
+	JMP	cc_NE, ?LBB1_5
+; %bb.11:
 	EXTS	R6, #2
-	MOV	[R7+#2], R11
+	MOV	[R7+#2], R1
 	MOV	[R7], R2
+?LBB1_12:
 	MOV	R6, [R0+]
 	MOV	R7, [R0+]
 	MOV	R8, [R0+]
@@ -89,7 +115,7 @@ _divmod:
 	PUBLIC	___umodsi3
 ___umodsi3:
 ___umodsi3?F	PROC	FAR
-; %bb.0:                                ; %entry
+; %bb.0:
 	SUB	R0, #8
 	MOV	R4, R0
 	ADD	R4, #4
@@ -113,7 +139,7 @@ ___umodsi3?F	ENDP
 	PUBLIC	___divsi3
 ___divsi3:
 ___divsi3?F	PROC	FAR
-; %bb.0:                                ; %entry
+; %bb.0:
 	MOV	[-R0], R7
 	MOV	[-R0], R6
 	SUB	R0, #8
@@ -130,7 +156,7 @@ ___divsi3?F	PROC	FAR
 	SHL	R10, #14
 	MOV	R6, #0
 	JB	R7.15, ?LBB3_2
-; %bb.1:                                ; %entry
+; %bb.1:
 	MOV	R12, R4
 	MOV	R13, R7
 	JMP	cc_UC, ?LBB3_3
@@ -144,7 +170,7 @@ ___divsi3?F	PROC	FAR
 	SHR	R11, #2
 	XOR	R7, R15
 	JB	R15.15, ?LBB3_5
-; %bb.4:                                ; %entry
+; %bb.4:
 	MOV	R4, R14
 	MOV	R5, R15
 	JMP	cc_UC, ?LBB3_6
@@ -161,7 +187,7 @@ ___divsi3?F	PROC	FAR
 	CALL	_divmod
 	MOV	R10, R5
 	JB	R7.15, ?LBB3_8
-; %bb.7:                                ; %entry
+; %bb.7:
 	MOV	R6, R4
 	MOV	R5, R10
 	JMP	cc_UC, ?LBB3_9
@@ -179,7 +205,7 @@ ___divsi3?F	ENDP
 	PUBLIC	___modsi3
 ___modsi3:
 ___modsi3?F	PROC	FAR
-; %bb.0:                                ; %entry
+; %bb.0:
 	MOV	[-R0], R7
 	MOV	[-R0], R6
 	SUB	R0, #8
@@ -196,7 +222,7 @@ ___modsi3?F	PROC	FAR
 	SHL	R10, #14
 	MOV	R6, #0
 	JB	R7.15, ?LBB4_2
-; %bb.1:                                ; %entry
+; %bb.1:
 	MOV	R12, R4
 	MOV	R13, R7
 	JMP	cc_UC, ?LBB4_3
@@ -209,7 +235,7 @@ ___modsi3?F	PROC	FAR
 	OR	R10, R5
 	SHR	R11, #2
 	JB	R15.15, ?LBB4_5
-; %bb.4:                                ; %entry
+; %bb.4:
 	MOV	R4, R14
 	MOV	R5, R15
 	JMP	cc_UC, ?LBB4_6
@@ -227,7 +253,7 @@ ___modsi3?F	PROC	FAR
 	MOV	R4, [R0+#6]
 	MOV	R10, [R0+#4]
 	JB	R7.15, ?LBB4_8
-; %bb.7:                                ; %entry
+; %bb.7:
 	MOV	R6, R10
 	MOV	R5, R4
 	JMP	cc_UC, ?LBB4_9

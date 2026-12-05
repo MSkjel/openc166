@@ -12,6 +12,34 @@ FMINF_PR	SECTION	CODE WORD PUBLIC 'CPROGRAM'
 	PUBLIC	_fminf
 _fminf:
 ; %bb.0:                                ; %entry
+	SUB	R0, #8
+	MOV	R4, [R0+#8]
+	MOV	R5, [R0+#10]
+	MOV	R10, [R0+#12]
+	MOV	R11, [R0+#14]
+	MOV	[R0+#6], R11
+	MOV	[R0+#4], R10
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALL	__ZN16__llvm_libc_c1664math5fminfEff
+	ADD	R0, #8
+	RET
+__ZN16__llvm_libc_c1664math5fminfEff:
+; %bb.0:                                ; %entry
+	SUB	R0, #8
+	MOV	R4, [R0+#8]
+	MOV	R5, [R0+#10]
+	MOV	R10, [R0+#12]
+	MOV	R11, [R0+#14]
+	MOV	[R0+#6], R11
+	MOV	[R0+#4], R10
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALL	__ZN16__llvm_libc_c1666fputil4fminIfTnNS_3cpp9enable_ifIXsr3cppE19is_floating_point_vIT_EEiE4typeELi0EEES4_S4_S4_
+	ADD	R0, #8
+	RET
+__ZN16__llvm_libc_c1666fputil4fminIfTnNS_3cpp9enable_ifIXsr3cppE19is_floating_point_vIT_EEiE4typeELi0EEES4_S4_S4_:
+; %bb.0:                                ; %entry
 	MOV	[-R0], R9
 	MOV	[-R0], R8
 	MOV	[-R0], R7
@@ -24,42 +52,42 @@ _fminf:
 	MOV	R5, R6
 	AND	R5, #32767
 	CMP	R5, #32640
-	JMP	cc_ULE, ?LBB0_2
-?LBB0_1:
+	JMP	cc_ULE, ?LBB2_2
+?LBB2_1:
 	MOV	R7, R9
 	MOV	R6, R8
-	JMP	cc_UC, ?LBB0_10
-?LBB0_2:
+	JMP	cc_UC, ?LBB2_10
+?LBB2_2:
 	MOV	R7, [R0+#16]
 	CMP	R5, #32640
-	JMP	cc_NE, ?LBB0_4
+	JMP	cc_NE, ?LBB2_4
 ; %bb.3:
 	CMP	R7, #0
-	JMP	cc_NE, ?LBB0_1
-?LBB0_4:
+	JMP	cc_NE, ?LBB2_1
+?LBB2_4:
 	MOV	R5, R4
 	AND	R5, #32767
 	CMP	R5, #32640
-	JMP	cc_UGT, ?LBB0_10
+	JMP	cc_UGT, ?LBB2_10
 ; %bb.5:
-	JMP	cc_NE, ?LBB0_7
+	JMP	cc_NE, ?LBB2_7
 ; %bb.6:
 	CMP	R9, #0
-	JMP	cc_NE, ?LBB0_10
-?LBB0_7:
+	JMP	cc_NE, ?LBB2_10
+?LBB2_7:
 	XOR	R4, R6
-	JB	R4.15, ?LBB0_11
+	JB	R4.15, ?LBB2_11
 ; %bb.8:
 	MOV	[R0+#6], R8
 	MOV	[R0+#4], R9
 	MOV	[R0+#2], R6
 	MOV	[R0], R7
 	CALL	___ltsf2
-	JB	R5.15, ?LBB0_10
-?LBB0_9:
+	JB	R5.15, ?LBB2_10
+?LBB2_9:
 	MOV	R6, R8
 	MOV	R7, R9
-?LBB0_10:
+?LBB2_10:
 	MOV	R4, R7
 	MOV	R5, R6
 	ADD	R0, #8
@@ -68,9 +96,9 @@ _fminf:
 	MOV	R8, [R0+]
 	MOV	R9, [R0+]
 	RET
-?LBB0_11:
-	JNB	R6.15, ?LBB0_9
-	JMP	cc_UC, ?LBB0_10
+?LBB2_11:
+	JNB	R6.15, ?LBB2_9
+	JMP	cc_UC, ?LBB2_10
 	EXTRN	___ltsf2 : NEAR
 FMINF_PR	ENDS
 	END

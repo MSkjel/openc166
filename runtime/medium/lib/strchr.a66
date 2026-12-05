@@ -16,7 +16,6 @@ _strchr:
 	CMPB	RL2, RL1
 	JMP	cc_EQ, ?LBB0_4
 ; %bb.1:                                ; %if.end.preheader
-	MOVBZ	R2, RL2
 ?LBB0_2:
 	MOVBZ	R10, RL2
 	JMP	cc_EQ, ?LBB0_5

@@ -57,7 +57,8 @@ _tanh:
 	CMP	R5, #0
 	JMP	cc_NE, ?LBB0_7
 ?LBB0_3:
-	JNB	R10.0, ?LBB0_8
+	CMP	R10, #0
+	JMP	cc_EQ, ?LBB0_8
 ?LBB0_4:
 	MOV	R9, #0
 	MOV	R8, #16368
@@ -73,7 +74,7 @@ _tanh:
 	JMP	cc_EQ, ?LBB0_3
 ?LBB0_7:
 	MOV	R10, R11
-	JB	R10.0, ?LBB0_4
+	JMP	cc_NE, ?LBB0_4
 ?LBB0_8:
 	MOV	[R0+#10], R9
 	MOV	[R0+#8], R7

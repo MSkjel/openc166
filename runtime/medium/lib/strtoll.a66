@@ -540,11 +540,11 @@ _strtoll:
 	MOV	R12, R2
 	OR	R12, R3
 	MOV	R13, #0
-	MOV	R7, #1
-	CMP	R12, #0
-	JMP	cc_NE, ?LBB2_3
-; %bb.2:                                ; %lor.lhs.false
 	MOV	R7, R13
+	CMP	R12, #0
+	JMP	cc_EQ, ?LBB2_3
+; %bb.2:                                ; %lor.lhs.false
+	MOV	R7, #1
 ?LBB2_3:
 	MOV	R14, R3
 	MOV	R15, R3

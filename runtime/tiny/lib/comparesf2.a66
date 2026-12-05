@@ -43,60 +43,59 @@ ___lesf2:
 ?LBB0_7:
 	MOV	R5, R15
 ?LBB0_8:
-	JNB	R5.0, ?LBB0_10
+	JNB	R5.0, ?LBB0_11
 ; %bb.9:
 	MOV	R5, #0
+?LBB0_10:
 	MOV	R4, #1
 	RET
-?LBB0_10:
+?LBB0_11:
 	MOV	R5, R12
 	OR	R5, R13
 	OR	R4, R14
 	OR	R4, R5
-	JMP	cc_EQ, ?LBB0_15
-; %bb.11:                               ; %if.end6.i
+	JMP	cc_EQ, ?LBB0_16
+; %bb.12:                               ; %if.end6.i
 	MOV	R4, R11
 	AND	R4, R10
-	JB	R4.15, ?LBB0_16
-; %bb.12:                               ; %if.then9.i
+	JB	R4.15, ?LBB0_17
+; %bb.13:                               ; %if.then9.i
 	MOV	R4, #65535
 	MOV	R5, R4
 	CMP	R10, R11
 	JMP	cc_SLT, ?LBB0_21
-; %bb.13:
-	JMP	cc_NE, ?LBB0_19
 ; %bb.14:
+	JMP	cc_NE, ?LBB0_20
+; %bb.15:
 	MOV	R4, #65535
 	MOV	R5, R4
 	CMP	R13, R12
-	JMP	cc_UGE, ?LBB0_19
-	JMP	cc_UC, ?LBB0_21
-?LBB0_15:
+	JMP	cc_UGE, ?LBB0_20
+	RET
+?LBB0_16:
 	MOV	R4, #0
 	MOV	R5, R4
 	RET
-?LBB0_16:
+?LBB0_17:
 	MOV	R4, #65535
 	MOV	R5, R4
 	CMP	R10, R11
 	JMP	cc_SGT, ?LBB0_21
-; %bb.17:
-	JMP	cc_NE, ?LBB0_19
 ; %bb.18:
+	JMP	cc_NE, ?LBB0_20
+; %bb.19:
 	MOV	R4, #65535
 	MOV	R5, R4
 	CMP	R13, R12
 	JMP	cc_UGT, ?LBB0_21
-?LBB0_19:
+?LBB0_20:
 	XOR	R13, R12
 	XOR	R10, R11
 	OR	R10, R13
 	MOV	R5, #0
-	MOV	R4, #1
-	CMP	R10, #0
-	JMP	cc_NE, ?LBB0_21
-; %bb.20:                               ; %if.else.i
 	MOV	R4, R5
+	CMP	R10, #0
+	JMP	cc_NE, ?LBB0_10
 ?LBB0_21:
 	RET
 	PUBLIC	___gesf2
@@ -184,11 +183,11 @@ ___gesf2:
 	XOR	R10, R11
 	OR	R10, R13
 	MOV	R5, #0
-	MOV	R4, #1
-	CMP	R10, #0
-	JMP	cc_NE, ?LBB1_9
-; %bb.20:                               ; %if.else.i
 	MOV	R4, R5
+	CMP	R10, #0
+	JMP	cc_EQ, ?LBB1_9
+; %bb.20:                               ; %if.else.i
+	MOV	R4, #1
 	RET
 	PUBLIC	___unordsf2
 ___unordsf2:

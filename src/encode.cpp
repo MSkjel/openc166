@@ -395,7 +395,8 @@ Encoding encode(std::string_view mnemonic, const std::vector<Operand>& ops, cons
         for (int p = 0; p < t.count; ++p) {
             const isa::Part& part = t.parts[p];
             shift -= part.width;
-            std::uint32_t v = part.operand == isa::kLiteral ? part.literal : extract(fields[part.operand], part.sub);
+            std::uint32_t v = (part.operand == isa::kLiteral || part.operand == isa::kIgnore)
+                                  ? part.literal : extract(fields[part.operand], part.sub);
             byte |= (v & ((1u << part.width) - 1)) << shift;
         }
         e.bytes[b] = static_cast<std::uint8_t>(byte);

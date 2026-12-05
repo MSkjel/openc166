@@ -10,98 +10,77 @@ MODFF_PR	SECTION	CODE WORD PUBLIC 'CPROGRAM'
 	PUBLIC	_modff
 _modff:
 ; %bb.0:                                ; %entry
+	SUB	R0, #6
+	MOV	R4, [R0+#6]
+	MOV	R5, [R0+#8]
+	MOV	R10, [R0+#10]
+	MOV	[R0+#4], R10
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALL	__ZN16__llvm_libc_c1664math5modffEfPf
+	ADD	R0, #6
+	RET
+__ZN16__llvm_libc_c1664math5modffEfPf:
+; %bb.0:                                ; %entry
+	SUB	R0, #6
+	MOV	R4, [R0+#6]
+	MOV	R5, [R0+#8]
+	MOV	R10, [R0+#10]
+	MOV	[R0+#4], R10
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALL	__ZN16__llvm_libc_c1666fputil4modfIfTnNS_3cpp9enable_ifIXsr3cppE19is_floating_point_vIT_EEiE4typeELi0EEES4_S4_RS4_
+	ADD	R0, #6
+	RET
+__ZN16__llvm_libc_c1666fputil4modfIfTnNS_3cpp9enable_ifIXsr3cppE19is_floating_point_vIT_EEiE4typeELi0EEES4_S4_RS4_:
+; %bb.0:                                ; %entry
 	MOV	[-R0], R9
 	MOV	[-R0], R8
 	MOV	[-R0], R7
 	MOV	[-R0], R6
 	SUB	R0, #8
 	MOV	R6, [R0+#18]
-	MOV	R8, [R0+#16]
-	MOV	R7, R8
-	MOV	R4, [R0+#20]
-	MOV	R5, R6
-	AND	R5, #32767
-	MOV	R10, R8
-	MOV	R11, R5
-	ADD	R10, #65535
-	ADDC	R11, #32895
-	CMP	R11, #32896
-	JMP	cc_UGE, ?LBB0_2
-?LBB0_1:
-	MOV	[R4], R7
-	MOV	[R4+#2], R6
-	JMP	cc_UC, ?LBB0_18
-?LBB0_2:
-	JMP	cc_NE, ?LBB0_4
+	MOV	R7, [R0+#16]
+	MOV	R8, [R0+#20]
+	MOV	R4, R6
+	AND	R4, #32767
+	MOV	R5, R7
+	MOV	R10, R4
+	ADD	R5, #65535
+	ADDC	R10, #32895
+	CMP	R10, #32896
+	JMP	cc_UGE, ?LBB2_2
+?LBB2_1:
+	MOV	[R8], R7
+	MOV	[R8+#2], R6
+	JMP	cc_UC, ?LBB2_10
+?LBB2_2:
+	JMP	cc_NE, ?LBB2_4
 ; %bb.3:
-	CMP	R10, #0
-	JMP	cc_ULT, ?LBB0_1
-?LBB0_4:
-	CMP	R5, #32640
-	JMP	cc_NE, ?LBB0_6
+	CMP	R5, #0
+	JMP	cc_ULT, ?LBB2_1
+?LBB2_4:
+	CMP	R4, #32640
+	JMP	cc_NE, ?LBB2_6
 ; %bb.5:
-	CMP	R8, #0
-	JMP	cc_EQ, ?LBB0_10
-?LBB0_6:
-	MOV	R5, R6
-	AND	R5, #32640
-	MOV	R9, R6
-	CMP	R5, #32639
-	JMP	cc_UGT, ?LBB0_15
-; %bb.7:                                ; %if.end.i.i.i
-	MOV	R5, R6
-	SHR	R5, #7
-	MOVBZ	R5, RL5
-	MOV	R9, R6
-	CMP	R5, #149
-	JMP	cc_UGT, ?LBB0_15
-; %bb.8:                                ; %if.end3.i.i.i
-	CMP	R5, #126
-	JMP	cc_UGT, ?LBB0_11
-; %bb.9:                                ; %if.then5.i.i.i
-	MOV	R9, R6
-	AND	R9, #32768
-	MOV	R8, #0
-	JMP	cc_UC, ?LBB0_15
-?LBB0_10:
-	MOV	[R4], R7
-	MOV	[R4+#2], R6
-	JMP	cc_UC, ?LBB0_16
-?LBB0_11:
-	MOV	R11, #150
-	SUB	R11, R5
-	MOV	R5, R6
-	AND	R5, #127
-	MOV	R10, #65535
-	JNB	R11.4, ?LBB0_13
-; %bb.12:
-	SHL	R10, R11
-	MOV	R12, #0
-	JMP	cc_UC, ?LBB0_14
-?LBB0_13:
-	MOV	R12, R10
-	SHL	R12, R11
-?LBB0_14:
-	AND	R8, R12
-	AND	R5, R10
-	MOV	R9, R6
-	AND	R9, #65408
-	OR	R9, R5
-?LBB0_15:
-	MOV	[R4], R8
-	MOV	[R4+#2], R9
-	MOV	[R0+#6], R9
-	MOV	[R0+#4], R8
+	CMP	R7, #0
+	JMP	cc_EQ, ?LBB2_8
+?LBB2_6:
 	MOV	[R0+#2], R6
 	MOV	[R0], R7
+	CALL	__ZN16__llvm_libc_c1666fputil5truncIfTnNS_3cpp9enable_ifIXsr3cppE19is_floating_point_vIT_EEiE4typeELi0EEES4_S4_
+	MOV	R9, R5
+	MOV	[R8+#2], R9
+	MOV	[R8], R4
+	MOV	R8, R4
+	MOV	[R0+#2], R6
+	MOV	[R0], R7
+	MOV	[R0+#6], R9
+	MOV	[R0+#4], R8
 	CALL	___nesf2
 	OR	R5, R4
-	JMP	cc_NE, ?LBB0_17
-?LBB0_16:
-	AND	R6, #32768
-	MOV	R7, #0
-	JMP	cc_UC, ?LBB0_18
-?LBB0_17:
+	JMP	cc_EQ, ?LBB2_9
+; %bb.7:                                ; %if.else11
 	MOV	[R0+#6], R9
 	MOV	[R0+#4], R8
 	MOV	[R0+#2], R6
@@ -109,7 +88,14 @@ _modff:
 	CALL	___subsf3
 	MOV	R7, R4
 	MOV	R6, R5
-?LBB0_18:
+	JMP	cc_UC, ?LBB2_10
+?LBB2_8:
+	MOV	[R8], R7
+	MOV	[R8+#2], R6
+?LBB2_9:
+	AND	R6, #32768
+	MOV	R7, #0
+?LBB2_10:
 	MOV	R4, R7
 	MOV	R5, R6
 	ADD	R0, #8
@@ -117,6 +103,48 @@ _modff:
 	MOV	R7, [R0+]
 	MOV	R8, [R0+]
 	MOV	R9, [R0+]
+	RET
+__ZN16__llvm_libc_c1666fputil5truncIfTnNS_3cpp9enable_ifIXsr3cppE19is_floating_point_vIT_EEiE4typeELi0EEES4_S4_:
+; %bb.0:                                ; %entry
+	MOV	R5, [R0+#2]
+	MOV	R4, [R0]
+	MOV	R10, R5
+	AND	R10, #32640
+	CMP	R10, #32639
+	JMP	cc_UGT, ?LBB3_8
+; %bb.1:                                ; %if.end
+	MOV	R1, R5
+	SHR	R1, #7
+	MOVBZ	R10, RL1
+	CMP	R10, #149
+	JMP	cc_UGT, ?LBB3_8
+; %bb.2:                                ; %if.end3
+	CMP	R10, #126
+	JMP	cc_UGT, ?LBB3_4
+; %bb.3:                                ; %if.then5
+	AND	R5, #32768
+	MOV	R4, #0
+	RET
+?LBB3_4:
+	MOV	R12, #150
+	SUB	R12, R10
+	MOV	R10, R5
+	AND	R10, #127
+	MOV	R11, #65535
+	JNB	R12.4, ?LBB3_6
+; %bb.5:
+	SHL	R11, R12
+	MOV	R13, #0
+	JMP	cc_UC, ?LBB3_7
+?LBB3_6:
+	MOV	R13, R11
+	SHL	R13, R12
+?LBB3_7:
+	AND	R4, R13
+	AND	R10, R11
+	AND	R5, #65408
+	OR	R5, R10
+?LBB3_8:
 	RET
 	EXTRN	___nesf2 : NEAR
 	EXTRN	___subsf3 : NEAR

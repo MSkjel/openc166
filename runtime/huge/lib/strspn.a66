@@ -13,7 +13,6 @@ _strspn?F	PROC	FAR
 	EXTS	R13, #1
 	MOVB	RL2, [R12]
 	MOVBZ	R2, RL2
-	CMP	R2, #0
 	JMP	cc_EQ, ?LBB0_6
 ; %bb.1:                                ; %while.cond.preheader.lr.ph
 	EXTS	R15, #1
@@ -37,7 +36,6 @@ _strspn?F	PROC	FAR
 	EXTS	R3, #1
 	MOVB	RL1, [R11]
 	MOVBZ	R1, RL1
-	CMP	R1, #0
 	JMP	cc_EQ, ?LBB0_7
 	JMP	cc_UC, ?LBB0_3
 ?LBB0_5:
@@ -50,7 +48,6 @@ _strspn?F	PROC	FAR
 	EXTS	R1, #1
 	MOVB	RL2, [R11]
 	MOVBZ	R2, RL2
-	CMP	R2, #0
 	JMP	cc_NE, ?LBB0_2
 	JMP	cc_UC, ?LBB0_7
 ?LBB0_6:
@@ -71,7 +68,6 @@ _strcspn?F	PROC	FAR
 	EXTS	R13, #1
 	MOVB	RL2, [R12]
 	MOVBZ	R2, RL2
-	CMP	R2, #0
 	JMP	cc_EQ, ?LBB1_7
 ; %bb.1:                                ; %for.cond1.preheader.lr.ph
 	EXTS	R15, #1
@@ -94,7 +90,6 @@ _strcspn?F	PROC	FAR
 	EXTS	R11, #1
 	MOVB	RL3, [R10]
 	MOVBZ	R3, RL3
-	CMP	R3, #0
 	JMP	cc_NE, ?LBB1_3
 ?LBB1_5:
 	ADD	R4, #1
@@ -106,7 +101,6 @@ _strcspn?F	PROC	FAR
 	EXTS	R11, #1
 	MOVB	RL2, [R10]
 	MOVBZ	R2, RL2
-	CMP	R2, #0
 	JMP	cc_NE, ?LBB1_2
 ?LBB1_6:
 	RETS
@@ -119,55 +113,26 @@ _strcspn?F	ENDP
 _strpbrk:
 _strpbrk?F	PROC	FAR
 ; %bb.0:                                ; %entry
-	MOV	R5, R13
-	MOV	R4, R12
-	EXTS	R5, #1
-	MOVB	RL2, [R4]
-	MOVBZ	R2, RL2
-	CMP	R2, #0
-	JMP	cc_EQ, ?LBB2_6
-; %bb.1:                                ; %for.cond1.preheader.lr.ph.i
-	EXTS	R15, #1
-	MOVB	RL1, [R14]
+	MOV	[-R0], R7
+	MOV	[-R0], R6
+	MOV	R6, R13
+	MOV	R7, R12
+	CALLS	SEG _strcspn, SOF _strcspn
+	ADD	R7, R4
+	ADDC	R6, R5
+	EXTS	R6, #1
+	MOVB	RL1, [R7]
 	MOVBZ	R1, RL1
-	MOV	R10, #0
-	MOV	R11, R10
-?LBB2_2:
-	MOV	R3, R1
-	MOV	R12, R14
-	MOV	R13, R15
-	CMP	R1, #0
-	JMP	cc_EQ, ?LBB2_5
-?LBB2_3:
-	CMPB	RL3, RL2
-	JMP	cc_EQ, ?LBB2_7
-; %bb.4:                                ; %for.cond1.i
-	ADD	R12, #1
-	ADDC	R13, #0
-	EXTS	R13, #1
-	MOVB	RL3, [R12]
-	MOVBZ	R3, RL3
-	CMP	R3, #0
-	JMP	cc_NE, ?LBB2_3
-?LBB2_5:
-	ADD	R11, #1
-	ADDC	R10, #0
-	MOV	R12, R4
-	MOV	R13, R5
-	ADD	R12, R11
-	ADDC	R13, R10
-	EXTS	R13, #1
-	MOVB	RL2, [R12]
-	MOVBZ	R2, RL2
-	CMP	R2, #0
-	JMP	cc_NE, ?LBB2_2
-?LBB2_6:
 	MOV	R4, #0
 	MOV	R5, R4
-	RETS
-?LBB2_7:
-	ADD	R4, R11
-	ADDC	R5, R10
+	CMP	R1, #0
+	JMP	cc_EQ, ?LBB2_2
+; %bb.1:                                ; %entry
+	MOV	R4, R7
+	MOV	R5, R6
+?LBB2_2:
+	MOV	R6, [R0+]
+	MOV	R7, [R0+]
 	RETS
 _strpbrk?F	ENDP
 STRSPN_PR	ENDS

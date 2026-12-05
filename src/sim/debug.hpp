@@ -7,6 +7,7 @@
 #include "sim/machine.hpp"
 
 #include <functional>
+#include <memory>
 #include <map>
 #include <optional>
 #include <unordered_map>
@@ -102,8 +103,9 @@ public:
     void set_checkpoint_limit(std::size_t limit) { limit_ = limit < 4 ? 4 : limit; }
     std::uint64_t history_start() const { return checkpoints_.empty() ? 0 : checkpoints_.begin()->first; }
     // Forgets the history (after the user changes state by hand, which a
-    // replay would not repeat).
-    void clear_history();
+    // replay would not repeat); it starts again now. 'now', if given, is a
+    // snapshot of the current state (one just loaded), kept instead of a copy.
+    void clear_history(std::shared_ptr<const Snapshot> now = nullptr);
 
     // ---- Host inputs
     // Something a host program does between instructions while
@@ -120,6 +122,10 @@ private:
     Stop raw_step(bool stop_at_breakpoints, bool skip_current_breakpoint);
     void checkpoint();
     void checkpoint_due(std::uint64_t instructions);
+    // Runs on towards cycle 'cycle' and instruction count 'end': plain
+    // instructions in one go where possible, else one raw_step ('first':
+    // skipping a breakpoint at the PC). Returns the stop.
+    Stop advance(std::uint64_t cycle, std::uint64_t end, bool first);
     void install();
     // Replays from the checkpoint at or before 'from' up to 'to' (exclusive),
     // noting positions where a breakpoint or watchpoint would stop.
@@ -149,7 +155,7 @@ private:
     std::uint64_t timer_due_ = ~std::uint64_t{0};  // earliest due
     void run_host_timers();
 
-    std::map<std::uint64_t, Snapshot> checkpoints_;  // by instruction count
+    std::map<std::uint64_t, std::shared_ptr<const Snapshot>> checkpoints_;  // by instruction count
     std::uint64_t interval_ = 20000;
     std::size_t limit_ = 256;
     // No checkpoint is due in [checkpoint_base_, next_checkpoint_).

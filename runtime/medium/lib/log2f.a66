@@ -12,6 +12,16 @@ LOG2F_PR	SECTION	CODE WORD PUBLIC 'CPROGRAM'
 	PUBLIC	_log2f
 _log2f:
 ; %bb.0:                                ; %entry
+	SUB	R0, #4
+	MOV	R4, [R0+#4]
+	MOV	R5, [R0+#6]
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALL	__ZN16__llvm_libc_c1664math5log2fEf
+	ADD	R0, #4
+	RET
+__ZN16__llvm_libc_c1664math5log2fEf:
+; %bb.0:                                ; %entry
 	MOV	[-R0], R9
 	MOV	[-R0], R8
 	MOV	[-R0], R7
@@ -20,16 +30,16 @@ _log2f:
 	MOV	R6, [R0+#192]
 	MOV	R7, [R0+#190]
 	CMP	R6, #16256
-	JMP	cc_NE, ?LBB0_2
+	JMP	cc_NE, ?LBB1_2
 ; %bb.1:
 	CMP	R7, #0
-	JMP	cc_EQ, ?LBB0_7
-?LBB0_2:
+	JMP	cc_EQ, ?LBB1_7
+?LBB1_2:
 	MOV	R4, R6
 	SUB	R4, #32640
 	CMP	R4, #33023
-	JMP	cc_UGT, ?LBB0_5
-; %bb.3:                                ; %if.then10.i
+	JMP	cc_UGT, ?LBB1_5
+; %bb.3:                                ; %if.then10
 	MOV	R8, R6
 	MOV	R9, #0
 	MOV	[R0+#6], R9
@@ -38,16 +48,16 @@ _log2f:
 	MOV	[R0], R7
 	CALL	___nesf2
 	OR	R5, R4
-	JMP	cc_NE, ?LBB0_8
-; %bb.4:                                ; %if.then12.i
+	JMP	cc_NE, ?LBB1_8
+; %bb.4:                                ; %if.then12
 	MOV	R4, #34
 	EXTS	#SEG _errno, #1
 	MOV	SOF _errno, R4
 	MOV	R8, #65408
-	JMP	cc_UC, ?LBB0_17
-?LBB0_5:
+	JMP	cc_UC, ?LBB1_17
+?LBB1_5:
 	MOV	R4, #65409
-?LBB0_6:
+?LBB1_6:
 	MOV	R5, R6
 	SHR	R5, #7
 	MOVBZ	R8, RL5
@@ -354,48 +364,48 @@ _log2f:
 	CALL	___truncdfsf2
 	MOV	R9, R4
 	MOV	R8, R5
-	JMP	cc_UC, ?LBB0_17
-?LBB0_7:
+	JMP	cc_UC, ?LBB1_17
+?LBB1_7:
 	MOV	R9, #0
 	MOV	R8, R9
-	JMP	cc_UC, ?LBB0_17
-?LBB0_8:
-	JNB	R6.15, ?LBB0_15
-; %bb.9:                                ; %if.end18.i
+	JMP	cc_UC, ?LBB1_17
+?LBB1_8:
+	JNB	R6.15, ?LBB1_15
+; %bb.9:                                ; %if.end18
 	MOV	R4, R6
 	AND	R4, #32767
 	MOV	R5, #0
-	MOV	R10, #1
+	MOV	R10, R5
 	CMP	R7, #0
-	JMP	cc_EQ, ?LBB0_13
-; %bb.10:                               ; %if.end18.i
+	JMP	cc_NE, ?LBB1_13
+; %bb.10:                               ; %if.end18
 	CMP	R4, #32640
-	JMP	cc_NE, ?LBB0_14
-?LBB0_11:
-	JB	R10.0, ?LBB0_15
-?LBB0_12:
+	JMP	cc_NE, ?LBB1_14
+?LBB1_11:
+	JB	R10.0, ?LBB1_15
+?LBB1_12:
 	MOV	R4, #33
 	EXTS	#SEG _errno, #1
 	MOV	SOF _errno, R4
 	MOV	R8, #32704
 	MOV	R9, #0
-	JMP	cc_UC, ?LBB0_17
-?LBB0_13:
-	MOV	R10, R5
+	JMP	cc_UC, ?LBB1_17
+?LBB1_13:
+	MOV	R10, #1
 	CMP	R4, #32640
-	JMP	cc_EQ, ?LBB0_11
-?LBB0_14:
+	JMP	cc_EQ, ?LBB1_11
+?LBB1_14:
 	CMP	R4, #32641
 	SUBC	R5, #65535
 	MOV	R10, R5
-	JNB	R10.0, ?LBB0_12
-?LBB0_15:
+	JNB	R10.0, ?LBB1_12
+?LBB1_15:
 	AND	R6, #32640
 	CMP	R6, #32639
-	JMP	cc_ULE, ?LBB0_18
+	JMP	cc_ULE, ?LBB1_18
 ; %bb.16:
 	MOV	R9, R7
-?LBB0_17:
+?LBB1_17:
 	MOV	R4, R9
 	MOV	R5, R8
 	ADD	R0, #182
@@ -404,7 +414,7 @@ _log2f:
 	MOV	R8, [R0+]
 	MOV	R9, [R0+]
 	RET
-?LBB0_18:
+?LBB1_18:
 	MOV	R4, #19200
 	MOV	[R0+#6], R4
 	MOV	R4, #0
@@ -415,7 +425,7 @@ _log2f:
 	MOV	R7, R4
 	MOV	R6, R5
 	MOV	R4, #65386
-	JMP	cc_UC, ?LBB0_6
+	JMP	cc_UC, ?LBB1_6
 LOG2F_PR	ENDS
 LOG2F_HC	SECTION	HCONST WORD PUBLIC 'CHUGEROM'
 	EVEN

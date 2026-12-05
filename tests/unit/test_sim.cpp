@@ -8,9 +8,12 @@
 #include "sim/board_config.hpp"
 #include "sim/boards.hpp"
 #include "sim/machine.hpp"
+#include "disasm.hpp"
 
 #include <memory>
 #include <random>
+#include <array>
+#include <algorithm>
 
 #include "sim/debug.hpp"
 
@@ -523,3 +526,175 @@ TEST_CASE("sim: the direct paths do what the general execution does") {
     }
     CHECK(ran > 100000);
 }
+
+TEST_CASE("sim: remaps drop the decoded code, the running instruction keeps its cycles") {
+    // Each ADDRSEL1 write moves the decode cache's stamp on; after 256 of
+    // them the stamps wrap and every entry is dropped, the running one too.
+    auto m = load("MOV R1, #300\nL: MOV ADDRSEL1, #0\nSUB R1, #1\nJMPR cc_NZ, L");
+    finish(*m);
+    CHECK(m->instructions() == 1 + 3 * 300 + 1);
+    CHECK(m->cycles() == 4 + 299 * 10 + 8 + 4);  // and the first DONE jump
+}
+
+TEST_CASE("sim: the cached memory map follows chip select changes and snapshot loads") {
+    Board b = simple_board(std::vector<std::uint8_t>(0x10000, 0xFF));
+    auto latch = std::make_shared<Latch>("latch");
+    b.chip_selects[3] = latch;
+    Machine m(std::move(b));
+    const Snapshot unmapped = m.save();
+    const std::uint8_t before = latch->value;
+    CHECK(m.read8(0xA000) == 0xFF);  // CS0's ROM, now cached for the block
+    m.sfr_set(reg::ADDRSEL1 + 4, 0x00A0);
+    m.sfr_set(reg::BUSCON1 + 4, 0x0400);
+    m.write8(0xA000, 0x5A);
+    CHECK(latch->value == 0x5A);
+    const Snapshot mapped = m.save();
+    m.load(unmapped);
+    m.write8(0xA000, 0x33);  // the ROM again: the latch is not written
+    CHECK(latch->value == before);
+    m.load(mapped);
+    m.write8(0xA000, 0x44);
+    CHECK(latch->value == 0x44);
+}
+
+TEST_CASE("sim: the ignored 4th byte of reg,#data8 forms (\"xx\")") {
+    // ADDB/ADDCB/SUBB/SUBCB/CMPB/XORB/ANDB/ORB/MOVB reg,#data8 are
+    // "op RR ## xx" in the Infineon manual: the CPU ignores the 4th byte and
+    // the Bosch compiler emits 0FFH there. Every value must decode and run the
+    // same; the assembler keeps writing 00H.
+    struct Case { std::uint8_t op; std::uint16_t r0; };
+    const Case cases[] = {{0x07, 0x128E}, {0x17, 0x128E}, {0x27, 0x12DA}, {0x37, 0x12DA}, {0x47, 0x1234},
+                          {0x57, 0x126E}, {0x67, 0x1210}, {0x77, 0x127E}, {0xE7, 0x125A}};
+    for (const Case& c : cases) {
+        for (std::uint8_t x : {std::uint8_t{0x00}, std::uint8_t{0xFF}, std::uint8_t{0x12}}) {
+            CAPTURE(int(c.op));
+            CAPTURE(int(x));
+            const std::uint8_t insn[4] = {c.op, 0xF0, 0x5A, x};
+            auto d = oc166::dis::decode(insn, 4);
+            REQUIRE(d);
+            CHECK(d->size == 4);
+            std::vector<std::uint8_t> img = {0xE6, 0xF0, 0x34, 0x12,  // MOV R0,#1234H
+                                             c.op, 0xF0, 0x5A, x,     // <op> RL0,#5AH
+                                             0x0D, 0xFF};             // JMPR cc_UC,$
+            img.resize(0x1000, 0xFF);
+            Machine m(simple_board(img));
+            m.step();
+            m.step();
+            CHECK(m.gpr(0) == c.r0);
+            CHECK(m.pc() == 8);                 // no class B trap
+            CHECK(m.sfr_get(reg::TFR) == 0);
+        }
+    }
+}
+
+TEST_CASE("sim: the fast path executes like the generic one") {
+    // Random instances of the forms the fast path handles (and others), run
+    // with and without it from the same random state; everything compared.
+    std::mt19937 rng(166);
+    auto rnd = [&](std::uint32_t n) { return static_cast<std::uint32_t>(rng() % n); };
+    auto make = [] {
+        Board b = simple_board(std::vector<std::uint8_t>(0x100, 0));
+        b.chip_selects[0] = std::make_shared<Ram>("ram", 0x20000, 0x1FFFF);
+        return std::make_unique<Machine>(std::move(b));
+    };
+    auto fast = make(), slow = make();
+    slow->fast_paths = false;
+    const std::vector<std::string> wanted = {"ADD", "ADDB", "ADDC", "ADDCB", "SUB", "SUBB", "SUBC", "SUBCB",
+                                             "CMP", "CMPB", "AND", "ANDB", "OR", "ORB", "XOR", "XORB",
+                                             "MOV", "MOVB", "MOVBZ", "MOVBS", "SHL", "SHR", "ASHR", "ROL",
+                                             "ROR", "JMPR", "JMPA", "CALLS", "CALLA", "CALLR", "RETS",
+                                             "RET", "PUSH", "POP", "JB", "JNB", "MUL", "MULU", "BSET",
+                                             "BCLR", "BMOV", "BMOVN", "JMPS", "RETI", "NOP"};
+    // EXT instructions to put before some of them.
+    std::vector<std::array<std::uint8_t, 4>> exts;
+    while (exts.size() < 64) {
+        std::array<std::uint8_t, 4> e;
+        for (auto& x : e) x = static_cast<std::uint8_t>(rnd(256));
+        auto d = oc166::dis::decode(e.data(), 4);
+        if (d && std::string(d->mnemonic()).rfind("EXT", 0) == 0) exts.push_back(e);
+    }
+    int ran = 0;
+    for (int sample = 0; sample < 200000 && ran < 30000; ++sample) {
+        std::uint8_t code[4];
+        for (auto& x : code) x = static_cast<std::uint8_t>(rnd(256));
+        // Fixed encodings that random bytes rarely hit: RETS, RET, CALLS,
+        // CALLR, CALLA, PUSH, POP (other fields random).
+        static const std::uint8_t firsts[] = {0xDB, 0xCB, 0xDA, 0xBB, 0xCA, 0xEC, 0xFC};
+        if (rnd(4) == 0) {
+            code[0] = firsts[rnd(7)];
+            if (code[0] == 0xDB || code[0] == 0xCB) code[1] = 0;
+            if (code[0] == 0xEC || code[0] == 0xFC) code[1] = static_cast<std::uint8_t>(0xF0 | rnd(16));
+            if (code[0] == 0xCA) code[1] = static_cast<std::uint8_t>(rnd(16) << 4);
+        }
+        auto insn = oc166::dis::decode(code, 4);
+        if (!insn || std::find(wanted.begin(), wanted.end(), std::string(insn->mnemonic())) == wanted.end()) continue;
+        ++ran;
+        // The same random state in both: RAM, internal RAM, CP, DPPs, PSW.
+        std::vector<std::uint8_t> ram(0x2000), iram(0xFE00 - 0xF600);
+        for (auto& x : ram) x = static_cast<std::uint8_t>(rnd(256));
+        for (auto& x : iram) x = static_cast<std::uint8_t>(rnd(256));
+        const std::uint16_t cp = static_cast<std::uint16_t>(0xF600 + 2 * rnd((0xFDE0 - 0xF600) / 2));
+        std::uint16_t dpp[4];
+        for (auto& d : dpp) d = static_cast<std::uint16_t>(rnd(4) == 0 ? 3 : rnd(8));
+        const std::uint16_t psw = static_cast<std::uint16_t>(rnd(32));
+        const std::uint16_t sp = static_cast<std::uint16_t>(rnd(2) ? 0xFC00 : 0xF700 + 2 * rnd(0x300));
+        const bool with_ext = rnd(3) == 0;
+        const auto& ext = exts[rnd(static_cast<std::uint32_t>(exts.size()))];
+        // Registers often point at word-aligned RAM through a DPP.
+        std::uint16_t regs[16];
+        static const std::uint16_t edges[] = {0, 1, 0x7F, 0x80, 0xFF, 0x7FFF, 0x8000, 0xFFFF};
+        for (auto& r : regs) {
+            const std::uint32_t k = rnd(8);
+            r = static_cast<std::uint16_t>(k < 4   ? (rnd(4) << 14) | (rnd(0x2000) & ~1u)
+                                           : k < 6 ? edges[rnd(8)]
+                                                   : rnd(0x10000));
+        }
+        // Edge values in RAM and internal RAM words too.
+        for (int i = 0; i < 64; ++i) {
+            const std::uint16_t e = edges[rnd(8)];
+            const std::size_t at = rnd(static_cast<std::uint32_t>(ram.size() / 2)) * 2;
+            ram[at] = static_cast<std::uint8_t>(e);
+            ram[at + 1] = static_cast<std::uint8_t>(e >> 8);
+            const std::size_t ai = rnd(static_cast<std::uint32_t>(iram.size() / 2)) * 2;
+            iram[ai] = static_cast<std::uint8_t>(e);
+            iram[ai + 1] = static_cast<std::uint8_t>(e >> 8);
+        }
+        for (Machine* m : {fast.get(), slow.get()}) {
+            m->reset(Machine::ResetKind::PowerOn);
+            m->poke(0x4000, ram.data(), ram.size());
+            m->poke(0xF600, iram.data(), iram.size());
+            m->sfr_set(reg::CP, cp);
+            for (int i = 0; i < 4; ++i) m->sfr_set(reg::DPP0 + 2 * i, dpp[i]);
+            for (int i = 0; i < 16; ++i) m->set_gpr(i, regs[i]);
+            m->set_psw(psw);
+            m->sfr_set(reg::SP, sp);
+            m->set_csp(0);
+            if (with_ext) {
+                m->poke(0x00FC, ext.data(), 4);
+                m->poke(0x0100, code, 4);
+                m->set_ip(0x00FC);
+                m->step();
+            } else {
+                m->poke(0x0100, code, 4);
+                m->set_ip(0x0100);
+            }
+            m->step();
+            m->step();  // the next instruction from the cache too
+        }
+        CAPTURE(std::string(insn->mnemonic()));
+        CAPTURE((code[0] | code[1] << 8 | code[2] << 16 | static_cast<std::uint32_t>(code[3]) << 24));
+        CHECK(fast->pc() == slow->pc());
+        CHECK(fast->cycles() == slow->cycles());
+        CHECK(fast->instructions() == slow->instructions());
+        CHECK(fast->psw() == slow->psw());
+        const Snapshot a = fast->save(), b = slow->save();
+        if (a.data != b.data) {
+            std::size_t i = 0;
+            while (i < a.data.size() && i < b.data.size() && a.data[i] == b.data[i]) ++i;
+            MESSAGE("first difference at ", i, " of ", a.data.size(), "/", b.data.size());
+        }
+        CHECK(a.data == b.data);
+    }
+    CHECK(ran >= 30000);
+}
+

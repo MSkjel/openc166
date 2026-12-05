@@ -93,6 +93,8 @@ public:
     void write16(Addr a, std::uint16_t v) override;
     std::uint8_t peek8(Addr a) override;
     void poke8(Addr a, std::uint8_t v) override;
+    void peek_block(Addr a, std::uint8_t* out, std::size_t n) override;
+    void poke_block(Addr a, const std::uint8_t* data, std::size_t n) override;
     void attach(Machine& m) override { m_ = &m; }
     void reset(bool power_on) override;
     void save(StateWriter& w) const override;
@@ -103,7 +105,7 @@ public:
     double sector_erase_ms = 1000;
     double chip_erase_ms = 8000;
 
-    const std::vector<std::uint8_t>& image() const { return *image_; }
+    std::vector<std::uint8_t> image() const { return image_->flat(); }
     bool busy() const { return state_ == State::Busy; }
 
 private:
@@ -112,8 +114,8 @@ private:
     };
     enum class Op : std::uint8_t { None, Program, EraseSectors, EraseChip };
     std::uint32_t offset(Addr a) const {
-        const auto n = static_cast<std::uint32_t>(image_->size());
-        return (n & (n - 1)) == 0 ? (a & mask_) & (n - 1) : (a & mask_) % n;
+        const std::uint32_t o = a & mask_;
+        return o < size_ ? o : o % size_;
     }
     std::uint32_t command_address(Addr a) const;
     int sector_of(std::uint32_t offset) const;
@@ -121,11 +123,12 @@ private:
     std::uint16_t status(std::uint32_t off);
     void command(Addr a, std::uint16_t v);
     void start_erase();
-    std::vector<std::uint8_t>& writable();
+    PagedImage& writable() { return PagedImage::writable(image_); }
     std::uint64_t cycles(double seconds) const;
 
     std::string name_;
-    std::shared_ptr<std::vector<std::uint8_t>> image_;
+    std::shared_ptr<PagedImage> image_;
+    std::uint32_t size_;
     Addr mask_;
     Geometry geometry_;
     int bus_width_;

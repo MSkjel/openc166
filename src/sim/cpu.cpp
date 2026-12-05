@@ -413,7 +413,7 @@ struct Exec {
 
     // Resolves an operand; 'b' is its width (byte or word). Pre-decrements
     // happen now; post-increments are queued.
-    Loc loc(const dis::Operand& op, bool b) {
+    [[gnu::always_inline]] Loc loc(const dis::Operand& op, bool b) {
         const int step = b ? 1 : 2;
         switch (op.cls) {
         case Cls::Rw: return reg_loc(static_cast<std::uint8_t>(0xF0 | op.value), false);
@@ -521,7 +521,7 @@ struct Exec {
     void run();
 };
 
-void Exec::run() {
+[[gnu::flatten]] void Exec::run() {
     const OpInfo info{operation, byte};
     const dis::Operand* o = in.ops;
     switch (info.op) {
@@ -1270,8 +1270,8 @@ Stop Machine::step() {
             ext_.value = gpr(ext_.reg) & (ext_.kind == dis::ExtState::Kind::Page ? 0x3FF : 0xFF);
             ext_.reg = -1;
         }
-    } else if (ext_.left > 0) {
-        ext_.advance(*insn);
+    } else if (ext_.left > 0 && --ext_.left == 0) {
+        ext_ = {};  // as ExtState::advance does for an instruction in the sequence
     }
     ++instructions_;
     cycles_ += static_cast<std::uint64_t>(insn->size + ex.extra_cycles);

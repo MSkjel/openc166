@@ -12,7 +12,6 @@ _strcmp:
 	EXTS	R13, #1
 	MOVB	RL4, [R12]
 	MOVBZ	R4, RL4
-	CMP	R4, #0
 	JMP	cc_EQ, ?LBB0_5
 ?LBB0_1:
 	EXTS	R15, #1
@@ -26,7 +25,6 @@ _strcmp:
 	EXTS	R13, #1
 	MOVB	RL4, [R12]
 	MOVBZ	R4, RL4
-	CMP	R4, #0
 	JMP	cc_NE, ?LBB0_1
 ; %bb.3:
 	MOV	R4, #0
@@ -44,38 +42,7 @@ _strcmp:
 	PUBLIC	_strcoll
 _strcoll:
 ; %bb.0:                                ; %entry
-	MOV	R1, R14
-	EXTS	R13, #1
-	MOVB	RL4, [R12]
-	MOVBZ	R4, RL4
-	CMP	R4, #0
-	JMP	cc_EQ, ?LBB1_5
-?LBB1_1:
-	EXTS	R15, #1
-	CMPB	RL4, [R1]
-	JMP	cc_NE, ?LBB1_4
-; %bb.2:                                ; %while.body.i
-	ADD	R12, #1
-	ADDC	R13, #0
-	ADD	R1, #1
-	ADDC	R15, #0
-	EXTS	R13, #1
-	MOVB	RL4, [R12]
-	MOVBZ	R4, RL4
-	CMP	R4, #0
-	JMP	cc_NE, ?LBB1_1
-; %bb.3:
-	MOV	R4, #0
-?LBB1_4:
-	MOVBZ	R4, RL4
-	JMP	cc_UC, ?LBB1_6
-?LBB1_5:
-	MOV	R4, #0
-?LBB1_6:
-	EXTS	R15, #1
-	MOVB	RL5, [R1]
-	MOVBZ	R5, RL5
-	SUB	R4, R5
+	CALL	_strcmp
 	RET
 STRCMP_PR	ENDS
 	END

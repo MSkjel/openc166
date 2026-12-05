@@ -41,33 +41,7 @@ _strcmp?F	ENDP
 _strcoll:
 _strcoll?F	PROC	FAR
 ; %bb.0:                                ; %entry
-	MOV	R1, R13
-	MOVB	RL4, [R12]
-	MOVBZ	R4, RL4
-	JMP	cc_EQ, ?LBB1_6
-; %bb.1:                                ; %land.rhs.i.preheader
-	ADD	R12, #1
-?LBB1_2:
-	CMPB	RL4, [R1]
-	JMP	cc_NE, ?LBB1_5
-; %bb.3:                                ; %while.body.i
-	ADD	R1, #1
-	MOVB	RL4, [R12+]
-	MOVBZ	R4, RL4
-	CMP	R4, #0
-	JMP	cc_NE, ?LBB1_2
-; %bb.4:
-	MOV	R4, #0
-?LBB1_5:
-	MOVBZ	R4, RL4
-	JMP	cc_UC, ?LBB1_7
-?LBB1_6:
-	MOV	R4, #0
-?LBB1_7:
-	MOVB	RL5, [R1]
-	MOVBZ	R5, RL5
-	SUB	R4, R5
-	RETS
+	JMPS	SEG _strcmp, SOF _strcmp
 _strcoll?F	ENDP
 STRCMP_PR	ENDS
 	END

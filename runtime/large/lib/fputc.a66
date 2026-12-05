@@ -56,8 +56,7 @@ _fputc?F	ENDP
 _putc:
 _putc?F	PROC	FAR
 ; %bb.0:                                ; %entry
-	CALLS	SEG _fputc, SOF _fputc
-	RETS
+	JMPS	SEG _fputc, SOF _fputc
 _putc?F	ENDP
 	PUBLIC	_putchar
 _putchar:
@@ -65,8 +64,7 @@ _putchar?F	PROC	FAR
 ; %bb.0:                                ; %entry
 	MOV	R13, #SOF (___c166_iob+6)
 	MOV	R14, #SEG (___c166_iob+6)
-	CALLS	SEG _fputc, SOF _fputc
-	RETS
+	JMPS	SEG _fputc, SOF _fputc
 _putchar?F	ENDP
 	EXTRN	__write : FAR
 	EXTRN	___c166_iob : WORD

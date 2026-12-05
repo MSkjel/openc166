@@ -29,8 +29,7 @@ _perror?F	PROC	FAR
 	CALLS	SEG _fputs, SOF _fputs
 	MOV	R13, #NOF (___c166_iob+12)
 	MOV	R12, #10
-	CALLS	SEG _fputc, SOF _fputc
-	RETS
+	JMPS	SEG _fputc, SOF _fputc
 _perror?F	ENDP
 PERROR_PR	ENDS
 PERROR_NC	SECTION	DATA WORD PUBLIC 'CNEARROM'

@@ -26,7 +26,7 @@ struct oc166_sim {
 };
 
 struct oc166_snapshot {
-    oc166::sim::Snapshot snap;
+    std::shared_ptr<const oc166::sim::Snapshot> snap;
 };
 
 namespace {
@@ -255,9 +255,17 @@ uint16_t oc166_sim_gpr(const oc166_sim* s, int n) { return s && n >= 0 && n < 16
 void oc166_sim_set_gpr(oc166_sim* s, int n, uint16_t v) {
     if (s && n >= 0 && n < 16) s->machine->set_gpr(n, v);
 }
-uint16_t oc166_sim_sfr(const oc166_sim* s, uint32_t a) { return s ? s->machine->sfr_get(a) : 0; }
+void oc166_sim_gprs(const oc166_sim* s, uint16_t* out) {
+    if (s && out)
+        for (int i = 0; i < 16; ++i) out[i] = s->machine->gpr(i);
+}
+void oc166_sim_sfrs(const oc166_sim* s, const uint32_t* addresses, uint16_t* out, size_t n) {
+    if (s && addresses && out)
+        for (size_t i = 0; i < n; ++i) out[i] = s->machine->sfr_peek(addresses[i]);
+}
+uint16_t oc166_sim_sfr(const oc166_sim* s, uint32_t a) { return s ? s->machine->sfr_peek(a) : 0; }
 void oc166_sim_set_sfr(oc166_sim* s, uint32_t a, uint16_t v) {
-    if (s) s->machine->sfr_set(a, v);
+    if (s) s->machine->sfr_poke(a, v);
 }
 void oc166_sim_ext(const oc166_sim* s, int* left, int* esfr, int* kind, uint32_t* value) {
     if (!s) return;
@@ -273,7 +281,7 @@ int oc166_sim_idle(const oc166_sim* s) { return s && s->machine->idle() ? 1 : 0;
 void oc166_sim_read(oc166_sim* s, uint32_t address, uint8_t* out, size_t size) {
     if (!s || !out) return;
     guarded([&] {
-        for (size_t i = 0; i < size; ++i) out[i] = s->machine->peek8(address + static_cast<uint32_t>(i));
+        s->machine->peek(address, out, size);
         return 0;
     });
 }
@@ -460,7 +468,7 @@ oc166_snapshot* oc166_sim_save(const oc166_sim* s) {
     try {
         if (!s) return nullptr;
         auto snap = std::make_unique<oc166_snapshot>();
-        snap->snap = s->machine->save();
+        snap->snap = std::make_shared<const oc166::sim::Snapshot>(s->machine->save());
         return snap.release();
     } catch (...) {
         return nullptr;
@@ -469,13 +477,14 @@ oc166_snapshot* oc166_sim_save(const oc166_sim* s) {
 int oc166_sim_load(oc166_sim* s, const oc166_snapshot* snap) {
     return guarded([&] {
         if (!s || !snap) return -1;
-        s->machine->load(snap->snap, false);
-        s->debugger->clear_history();
+        s->machine->load(*snap->snap, false);
+        // The state is now the snapshot's: the history starts from it.
+        s->debugger->clear_history(snap->snap);
         return 0;
     });
 }
 void oc166_snapshot_free(oc166_snapshot* snap) { delete snap; }
-uint64_t oc166_snapshot_instructions(const oc166_snapshot* snap) { return snap ? snap->snap.instructions : 0; }
+uint64_t oc166_snapshot_instructions(const oc166_snapshot* snap) { return snap ? snap->snap->instructions : 0; }
 
 int oc166_sim_host_tick(oc166_sim* s, uint64_t first, uint64_t period, uint32_t address, uint16_t value,
                         uint32_t ic) {
@@ -547,17 +556,24 @@ void oc166_sim_clear_unmodelled(oc166_sim* s) {
     if (s) s->machine->clear_unmodelled();
 }
 
-int oc166_sim_set_chip_select(oc166_sim* s, int cs, const char* name, oc166_read_fn read, oc166_write_fn write,
-                              void* user) {
+int oc166_sim_set_chip_select_ex(oc166_sim* s, int cs, const char* name, oc166_read_fn read, oc166_write_fn write,
+                                 oc166_read_fn peek, oc166_write_fn poke, void* user) {
     return guarded([&] {
         if (!s || cs < 0 || cs > 4) return -1;
         auto d = std::make_shared<CallbackDevice>();
         d->device_name = name ? name : "device";
         if (read) d->on_read = [read, user](Addr a) { return read(user, a); };
         if (write) d->on_write = [write, user](Addr a, std::uint8_t v) { write(user, a, v); };
+        if (peek) d->on_peek = [peek, user](Addr a) { return peek(user, a); };
+        if (poke) d->on_poke = [poke, user](Addr a, std::uint8_t v) { poke(user, a, v); };
         s->machine->set_chip_select(cs, std::move(d));
         return 0;
     });
+}
+
+int oc166_sim_set_chip_select(oc166_sim* s, int cs, const char* name, oc166_read_fn read, oc166_write_fn write,
+                              void* user) {
+    return oc166_sim_set_chip_select_ex(s, cs, name, read, write, nullptr, nullptr, user);
 }
 
 }  // extern "C"

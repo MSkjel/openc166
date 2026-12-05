@@ -194,3 +194,66 @@ TEST_CASE("flash: sector and chip erase, snapshots") {
     CHECK(m->peek8(0x7FFFF) == 0xFF);
     CHECK(m->peek8(0x00000) == 0xFF);
 }
+
+TEST_CASE("boards: the on-chip mask ROM (\"irom\") follows SYSCON.ROMEN and ROMS1") {
+    BoardSource src;
+    src.base_dir = "dir";
+    src.read_file = [](const std::string& path) -> std::optional<std::vector<std::uint8_t>> {
+        if (path == "dir/irom.bin") return std::vector<std::uint8_t>(0x8000, 0xA5);
+        return std::nullopt;
+    };
+    BoardConfig cfg = load_board(R"({
+        "chip": "c167cr",
+        "reset": {"syscon": "0x0400"},
+        "irom": {"image": "irom.bin"},
+        "chip_selects": {"cs0": {"device": "rom", "size": "1M", "fill": "0x3C"}}
+    })", src);
+    auto m = machine(cfg);
+    CHECK(m->read16(0x0000) == 0xA5A5);    // ROMEN set at reset: the IROM
+    CHECK(m->read16(0x7FFE) == 0xA5A5);
+    CHECK(m->read16(0x8000) == 0x3C3C);    // past its 32 KB: the external bus
+    CHECK(m->read16(0x10000) == 0x3C3C);
+    m->sfr_set(reg::SYSCON, 0x1400);  // ROMS1: segment 1
+    CHECK(m->read16(0x0000) == 0x3C3C);
+    CHECK(m->read16(0x10000) == 0xA5A5);
+    m->sfr_set(reg::SYSCON, 0x0000);  // ROMEN clear: gone
+    CHECK(m->read16(0x0000) == 0x3C3C);
+    CHECK(m->read16(0x10000) == 0x3C3C);
+    CHECK(error_of(R"({"chip": "c167cr", "irom": {"size": "128K"}})").find("64 KB") != std::string::npos);
+}
+
+TEST_CASE("flash: the Am29F800BB and BT (1 MB)") {
+    for (const char* model : {"am29f800bb", "am29f800bt"}) {
+        CAPTURE(model);
+        BoardConfig cfg = load_board(std::string(R"({"chip": "c167cr", "chip_selects": {"cs0":
+            {"device": "flash", "model": ")") + model + R"("}}})", BoardSource{});
+        auto m = machine(cfg);
+        auto* flash = dynamic_cast<Flash*>(m->board().chip_selects[0].get());
+        REQUIRE(flash);
+        flash->sector_erase_ms = 1;  // keep the test quick (and inside the watchdog time)
+        auto unlock = [&](std::uint16_t cmd) {
+            m->write16(0xAAA, 0xAA);
+            m->write16(0x554, 0x55);
+            m->write16(0xAAA, cmd);
+        };
+        unlock(0x90);
+        CHECK(m->read16(0x0) == 0x0001);
+        CHECK(m->read16(0x2) == (std::string(model) == "am29f800bb" ? 0x2258 : 0x22D6));
+        m->write16(0x0, 0xF0);
+        // The last 64 KB of the bottom-boot part (the top-boot part's first) are
+        // one sector; programming at 0FFFFEH works and an erase clears it.
+        unlock(0xA0);
+        m->write16(0xFFFFE, 0x1234);
+        for (int i = 0; i < 1000 && flash->busy(); ++i) m->run(10);
+        CHECK(m->read16(0xFFFFE) == 0x1234);
+        unlock(0x80);
+        m->write16(0xAAA, 0xAA);
+        m->write16(0x554, 0x55);
+        m->write16(std::string(model) == "am29f800bb" ? 0xF0000 : 0x00000, 0x30);
+        m->run(2000);  // past the 50 us sector time-out: only then is the chip busy
+        CHECK(flash->busy());
+        for (int i = 0; i < 100000 && flash->busy(); ++i) m->run(10);
+        CHECK(!flash->busy());
+        if (std::string(model) == "am29f800bb") CHECK(m->read16(0xFFFFE) == 0xFFFF);
+    }
+}

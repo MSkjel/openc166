@@ -88,6 +88,10 @@ constexpr std::uint8_t sub_width(Cls c, Sub s) {
 }
 
 inline constexpr std::uint8_t kLiteral = 0xFF;
+// A byte the CPU ignores ("xx" in c166.tbl and in the Infineon manual, e.g.
+// ADDB reg,#data8 = 07 RR ## xx): encoded as 'literal' (00H), never compared
+// when decoding - the Bosch compiler emits 0FFH there.
+inline constexpr std::uint8_t kIgnore = 0xFE;
 
 // One bit-group of a template byte: either a literal or (part of) an operand.
 struct Part {

@@ -13,6 +13,72 @@ ROUND_PR	SECTION	CODE WORD PUBLIC 'CPROGRAM'
 _round:
 _round?F	PROC	FAR
 ; %bb.0:                                ; %entry
+	MOV	[-R0], R6
+	SUB	R0, #24
+	MOV	R6, R0
+	ADD	R6, #34
+	MOV	R4, [R0+#26]
+	MOV	R5, [R0+#28]
+	MOV	R10, [R0+#30]
+	MOV	R11, [R0+#32]
+	MOV	[R0+#6], R11
+	MOV	[R0+#4], R10
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALLS	SEG __ZN16__llvm_libc_c1664math5roundEd, SOF __ZN16__llvm_libc_c1664math5roundEd
+	MOV	R4, [R0+#14]
+	MOV	[R0+#22], R4
+	MOV	R5, [R0+#12]
+	MOV	[R0+#20], R5
+	MOV	R10, [R0+#10]
+	MOV	[R0+#18], R10
+	MOV	R11, [R0+#8]
+	MOV	[R0+#16], R11
+	MOV	[R6], R11
+	MOV	[R6+#2], R10
+	MOV	[R6+#6], R4
+	MOV	[R6+#4], R5
+	MOV	R4, R6
+	ADD	R0, #24
+	MOV	R6, [R0+]
+	RETS
+_round?F	ENDP
+__ZN16__llvm_libc_c1664math5roundEd:
+__ZN16__llvm_libc_c1664math5roundEd?F	PROC	FAR
+; %bb.0:                                ; %entry
+	MOV	[-R0], R6
+	SUB	R0, #24
+	MOV	R6, R0
+	ADD	R6, #34
+	MOV	R4, [R0+#26]
+	MOV	R5, [R0+#28]
+	MOV	R10, [R0+#30]
+	MOV	R11, [R0+#32]
+	MOV	[R0+#6], R11
+	MOV	[R0+#4], R10
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALLS	SEG __ZN16__llvm_libc_c1666fputil5roundIdTnNS_3cpp9enable_ifIXsr3cppE19is_floating_point_vIT_EEiE4typeELi0EEES4_S4_, SOF __ZN16__llvm_libc_c1666fputil5roundIdTnNS_3cpp9enable_ifIXsr3cppE19is_floating_point_vIT_EEiE4typeELi0EEES4_S4_
+	MOV	R4, [R0+#14]
+	MOV	[R0+#22], R4
+	MOV	R5, [R0+#12]
+	MOV	[R0+#20], R5
+	MOV	R10, [R0+#10]
+	MOV	[R0+#18], R10
+	MOV	R11, [R0+#8]
+	MOV	[R0+#16], R11
+	MOV	[R6], R11
+	MOV	[R6+#2], R10
+	MOV	[R6+#6], R4
+	MOV	[R6+#4], R5
+	MOV	R4, R6
+	ADD	R0, #24
+	MOV	R6, [R0+]
+	RETS
+__ZN16__llvm_libc_c1664math5roundEd?F	ENDP
+__ZN16__llvm_libc_c1666fputil5roundIdTnNS_3cpp9enable_ifIXsr3cppE19is_floating_point_vIT_EEiE4typeELi0EEES4_S4_:
+__ZN16__llvm_libc_c1666fputil5roundIdTnNS_3cpp9enable_ifIXsr3cppE19is_floating_point_vIT_EEiE4typeELi0EEES4_S4_?F	PROC	FAR
+; %bb.0:                                ; %entry
 	MOV	[-R0], R9
 	MOV	[-R0], R8
 	MOV	[-R0], R7
@@ -39,39 +105,39 @@ _round?F	PROC	FAR
 	MOV	[R0], R11
 	CALLS	SEG ___eqdf2, SOF ___eqdf2
 	OR	R5, R4
-	JMP	cc_EQ, ?LBB0_5
+	JMP	cc_EQ, ?LBB2_5
 ; %bb.1:                                ; %entry
 	MOV	R4, R7
 	AND	R4, #32752
 	MOV	R3, R8
 	CMP	R4, #32752
-	JMP	cc_EQ, ?LBB0_9
-; %bb.2:                                ; %if.end.i.i
+	JMP	cc_EQ, ?LBB2_9
+; %bb.2:                                ; %if.end
 	MOV	R5, R7
 	SHR	R5, #4
 	AND	R5, #2047
 	CMP	R5, #1074
-	JMP	cc_UGT, ?LBB0_9
-; %bb.3:                                ; %if.end4.i.i
+	JMP	cc_UGT, ?LBB2_9
+; %bb.3:                                ; %if.end4
 	CMP	R5, #1022
-	JMP	cc_NE, ?LBB0_6
-; %bb.4:                                ; %if.then6.i.i
+	JMP	cc_NE, ?LBB2_6
+; %bb.4:                                ; %if.then6
 	AND	R7, #32768
 	OR	R7, #16368
-	JMP	cc_UC, ?LBB0_8
-?LBB0_5:
+	JMP	cc_UC, ?LBB2_8
+?LBB2_5:
 	MOV	R3, R8
-	JMP	cc_UC, ?LBB0_9
-?LBB0_6:
+	JMP	cc_UC, ?LBB2_9
+?LBB2_6:
 	CMP	R5, #1021
-	JMP	cc_UGT, ?LBB0_10
-; %bb.7:                                ; %if.then11.i.i
+	JMP	cc_UGT, ?LBB2_10
+; %bb.7:                                ; %if.then11
 	AND	R7, #32768
-?LBB0_8:
+?LBB2_8:
 	MOV	R6, #0
 	MOV	R3, R6
 	MOV	R9, R6
-?LBB0_9:
+?LBB2_9:
 	MOV	R4, [R0+#24]
 	MOV	[R4], R6
 	MOV	[R4+#2], R3
@@ -85,7 +151,7 @@ _round?F	PROC	FAR
 	MOV	R8, [R0+]
 	MOV	R9, [R0+]
 	RETS
-?LBB0_10:
+?LBB2_10:
 	MOV	R4, #1075
 	SUB	R4, R5
 	MOV	R5, #65535
@@ -142,8 +208,8 @@ _round?F	PROC	FAR
 	XOR	R1, R6
 	OR	R1, R14
 	OR	R1, R15
-	JMP	cc_EQ, ?LBB0_9
-; %bb.11:                               ; %if.end26.i.i
+	JMP	cc_EQ, ?LBB2_9
+; %bb.11:                               ; %if.end26
 	MOV	R14, R7
 	AND	R14, #15
 	SUB	R4, #1
@@ -163,8 +229,8 @@ _round?F	PROC	FAR
 	ADD	R14, R12
 	MOV	R12, [R14]
 	SHR	R12, R4
-	JNB	R12.0, ?LBB0_13
-; %bb.12:                               ; %if.else.i.i
+	JNB	R12.0, ?LBB2_13
+; %bb.12:                               ; %if.else
 	AND	R7, #32768
 	OR	R7, #16368
 	MOV	[R0+#10], R13
@@ -181,14 +247,14 @@ _round?F	PROC	FAR
 	MOV	R9, [R0+#20]
 	MOV	R3, [R0+#18]
 	MOV	R6, [R0+#16]
-	JMP	cc_UC, ?LBB0_9
-?LBB0_13:
+	JMP	cc_UC, ?LBB2_9
+?LBB2_13:
 	MOV	R6, R11
 	MOV	R3, R13
 	MOV	R9, R10
 	MOV	R7, R5
-	JMP	cc_UC, ?LBB0_9
-_round?F	ENDP
+	JMP	cc_UC, ?LBB2_9
+__ZN16__llvm_libc_c1666fputil5roundIdTnNS_3cpp9enable_ifIXsr3cppE19is_floating_point_vIT_EEiE4typeELi0EEES4_S4_?F	ENDP
 	EXTRN	___eqdf2 : FAR
 	EXTRN	___adddf3 : FAR
 ROUND_PR	ENDS

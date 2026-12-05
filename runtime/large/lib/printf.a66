@@ -147,7 +147,6 @@ _flush:
 	ADDC	R6, #0
 	EXTS	R6, #1
 	MOV	R15, [R2]
-	CMP	R15, #0
 	JMP	cc_EQ, ?LBB2_3
 ; %bb.1:                                ; %land.lhs.true
 	MOV	R7, R14

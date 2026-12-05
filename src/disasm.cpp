@@ -71,6 +71,7 @@ bool match(const Form& f, const std::uint8_t* bytes, std::size_t avail, Insn& ou
             shift -= p.width;
             const std::uint32_t mask = (1u << p.width) - 1;
             const std::uint32_t v = (static_cast<std::uint32_t>(bytes[i]) >> shift) & mask;
+            if (p.operand == isa::kIgnore) continue;   // "xx": any value
             if (p.operand == isa::kLiteral) {
                 if (v != p.literal) return false;
                 continue;
@@ -211,13 +212,6 @@ std::optional<Insn> decode(const std::uint8_t* bytes, std::size_t avail, isa::Cp
             best = insn;
             best_bits = bits;
         }
-    }
-    // reg, #data8 byte forms (ADDB ... MOVB): the C167 ignores the fourth byte, which the table spells 00.
-    // Firmware has non-zero bytes there (MS43X: 47 F0 F7 FF, 67 F0 D5 FF); decode those as the CPU does.
-    const std::uint8_t op = bytes[0];
-    if (!best && avail >= 4 && bytes[3] != 0 && (op & 0x0F) == 0x07 && ((op >> 4) <= 7 || op == 0xE7)) {
-        std::uint8_t copy[4] = {bytes[0], bytes[1], bytes[2], 0};
-        return decode(copy, 4, cpu);
     }
     return best;
 }

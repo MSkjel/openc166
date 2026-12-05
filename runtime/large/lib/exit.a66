@@ -42,7 +42,6 @@ _exit?F	PROC	FAR
 ?LBB1_1:
 	EXTS	#SEG _count, #1
 	MOV	R4, SOF _count
-	CMP	R4, #0
 	JMP	cc_EQ, ?LBB1_3
 ; %bb.2:                                ; %while.body
 	SUB	R4, #1

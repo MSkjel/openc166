@@ -149,7 +149,7 @@ void Debugger::checkpoint() {
         // run is deterministic) unless the state was changed by hand.
         if (checkpoints_.count(n)) return;
     }
-    checkpoints_[n] = m_.save();
+    checkpoints_[n] = std::make_shared<const Snapshot>(m_.save());
     checkpoint_base_ = n;
     next_checkpoint_ = n + interval_;
     if (checkpoints_.size() > limit_) {
@@ -166,9 +166,15 @@ void Debugger::checkpoint() {
     }
 }
 
-void Debugger::clear_history() {
+void Debugger::clear_history(std::shared_ptr<const Snapshot> now) {
     checkpoints_.clear();
-    checkpoint();
+    if (now && now->instructions == m_.instructions()) {
+        checkpoints_[now->instructions] = std::move(now);
+        checkpoint_base_ = m_.instructions();
+        next_checkpoint_ = checkpoint_base_ + interval_;
+    } else {
+        checkpoint();
+    }
 }
 
 Stop Debugger::raw_step(bool stop_at_breakpoints, bool skip_current_breakpoint) {
@@ -213,12 +219,25 @@ StopInfo Debugger::step() {
     return r;
 }
 
+Stop Debugger::advance(std::uint64_t cycle, std::uint64_t end, bool first) {
+    if (first || replaying_) return raw_step(true, first);
+    // Plain instructions in one go, each as a raw_step(true, false) of its
+    // own, up to where the next checkpoint is due.
+    const std::uint64_t start = m_.instructions();
+    const Stop s = m_.run_plain(cycle, std::min(end, start < checkpoint_base_ ? start : next_checkpoint_));
+    const std::uint64_t ran = m_.instructions();
+    if (ran == start) return raw_step(true, false);
+    at_bp_ = false;
+    if (ran >= next_checkpoint_ || ran < checkpoint_base_) checkpoint_due(ran);
+    return s;
+}
+
 StopInfo Debugger::cont(std::uint64_t max_instructions) {
     hit_ = {};
     const std::uint64_t end = max_instructions ? m_.instructions() + max_instructions : ~std::uint64_t{0};
-    bool first = true;
+    bool first = true;  // skips a breakpoint at the PC
     while (m_.instructions() < end) {
-        const Stop s = raw_step(true, first);
+        const Stop s = advance(~std::uint64_t{0}, end, first);
         first = false;
         if (s != Stop::None) {
             StopInfo r = hit_;
@@ -235,35 +254,7 @@ StopInfo Debugger::run_until_cycle(std::uint64_t cycle) {
     // by its cycle limit right at a breakpoint has not checked it yet.
     bool first = at_bp_;
     while (m_.cycles() < cycle) {
-        Stop s = Stop::None;
-        if (first || replaying_) {
-            s = raw_step(true, first);
-        } else {
-            // Plain instructions in one go, each as a raw_step(true, false) of its own.
-            const std::uint64_t start = m_.instructions();
-            s = m_.run_plain(std::min(cycle, timer_due_), start < checkpoint_base_ ? start : next_checkpoint_);
-            const std::uint64_t ran = m_.instructions();
-            if (ran > start) {
-                at_bp_ = false;
-                if (ran >= next_checkpoint_ || ran < checkpoint_base_) checkpoint_due(ran);
-                if (m_.cycles() >= timer_due_) run_host_timers();
-                if (s != Stop::None) {
-                    StopInfo r = hit_;
-                    r.reason = s;
-                    return r;
-                }
-                continue;
-            }
-            // raw_step(true, false), inline.
-            const std::uint64_t before = m_.instructions();
-            for (int guard = 0; guard < 64 && m_.instructions() == before; ++guard) {
-                s = m_.step();
-                if (s != Stop::None) break;
-            }
-            at_bp_ = s == Stop::Breakpoint;
-            const std::uint64_t n = m_.instructions();
-            if (n > before && (n >= next_checkpoint_ || n < checkpoint_base_)) checkpoint_due(n);
-        }
+        const Stop s = advance(std::min(cycle, timer_due_), ~std::uint64_t{0}, first);
         first = false;
         if (m_.cycles() >= timer_due_) run_host_timers();
         if (s == Stop::Idle) {
@@ -385,7 +376,7 @@ bool Debugger::goto_instruction(std::uint64_t target) {
         auto it = checkpoints_.upper_bound(target);
         if (it == checkpoints_.begin()) return false;
         --it;
-        m_.load(it->second);
+        m_.load(*it->second);
     }
     replaying_ = true;
     while (m_.instructions() < target) {

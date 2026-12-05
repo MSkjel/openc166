@@ -10,6 +10,26 @@ ROUNDF_PR	SECTION	CODE WORD PUBLIC 'CPROGRAM'
 	PUBLIC	_roundf
 _roundf:
 ; %bb.0:                                ; %entry
+	SUB	R0, #4
+	MOV	R4, [R0+#4]
+	MOV	R5, [R0+#6]
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALL	__ZN16__llvm_libc_c1664math6roundfEf
+	ADD	R0, #4
+	RET
+__ZN16__llvm_libc_c1664math6roundfEf:
+; %bb.0:                                ; %entry
+	SUB	R0, #4
+	MOV	R4, [R0+#4]
+	MOV	R5, [R0+#6]
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALL	__ZN16__llvm_libc_c1666fputil5roundIfTnNS_3cpp9enable_ifIXsr3cppE19is_floating_point_vIT_EEiE4typeELi0EEES4_S4_
+	ADD	R0, #4
+	RET
+__ZN16__llvm_libc_c1666fputil5roundIfTnNS_3cpp9enable_ifIXsr3cppE19is_floating_point_vIT_EEiE4typeELi0EEES4_S4_:
+; %bb.0:                                ; %entry
 	MOV	[-R0], R7
 	MOV	[-R0], R6
 	SUB	R0, #8
@@ -22,80 +42,80 @@ _roundf:
 	MOV	[R0], R7
 	CALL	___eqsf2
 	OR	R5, R4
-	JMP	cc_EQ, ?LBB0_8
+	JMP	cc_EQ, ?LBB2_8
 ; %bb.1:                                ; %entry
 	MOV	R4, R6
 	AND	R4, #32640
 	CMP	R4, #32639
-	JMP	cc_UGT, ?LBB0_8
-; %bb.2:                                ; %if.end.i.i
+	JMP	cc_UGT, ?LBB2_8
+; %bb.2:                                ; %if.end
 	MOV	R4, R6
 	SHR	R4, #7
 	MOVBZ	R4, RL4
 	CMP	R4, #149
-	JMP	cc_UGT, ?LBB0_8
-; %bb.3:                                ; %if.end4.i.i
+	JMP	cc_UGT, ?LBB2_8
+; %bb.3:                                ; %if.end4
 	CMP	R4, #126
-	JMP	cc_NE, ?LBB0_5
-; %bb.4:                                ; %if.then6.i.i
+	JMP	cc_NE, ?LBB2_5
+; %bb.4:                                ; %if.then6
 	AND	R6, #32768
 	OR	R6, #16256
-	JMP	cc_UC, ?LBB0_7
-?LBB0_5:
+	JMP	cc_UC, ?LBB2_7
+?LBB2_5:
 	CMP	R4, #125
-	JMP	cc_UGT, ?LBB0_9
-; %bb.6:                                ; %if.then10.i.i
+	JMP	cc_UGT, ?LBB2_9
+; %bb.6:                                ; %if.then10
 	AND	R6, #32768
-?LBB0_7:
+?LBB2_7:
 	MOV	R7, #0
-?LBB0_8:
+?LBB2_8:
 	MOV	R4, R7
 	MOV	R5, R6
 	ADD	R0, #8
 	MOV	R6, [R0+]
 	MOV	R7, [R0+]
 	RET
-?LBB0_9:
+?LBB2_9:
 	MOV	R10, #150
 	SUB	R10, R4
-	JNB	R10.4, ?LBB0_11
+	JNB	R10.4, ?LBB2_11
 ; %bb.10:
 	MOV	R4, #65535
 	SHL	R4, R10
 	MOV	R5, #0
-	JMP	cc_UC, ?LBB0_12
-?LBB0_11:
+	JMP	cc_UC, ?LBB2_12
+?LBB2_11:
 	MOV	R4, #65535
 	MOV	R5, R4
 	SHL	R5, R10
-?LBB0_12:
+?LBB2_12:
 	AND	R5, R7
 	AND	R4, R6
 	CMP	R4, R6
-	JMP	cc_NE, ?LBB0_14
+	JMP	cc_NE, ?LBB2_14
 ; %bb.13:
 	CMP	R5, R7
-	JMP	cc_EQ, ?LBB0_8
-?LBB0_14:
+	JMP	cc_EQ, ?LBB2_8
+?LBB2_14:
 	MOV	R11, R6
 	AND	R11, #127
 	SUB	R10, #1
-	JNB	R10.4, ?LBB0_16
+	JNB	R10.4, ?LBB2_16
 ; %bb.15:
 	MOV	R12, #1
 	SHL	R12, R10
 	MOV	R13, #0
-	JMP	cc_UC, ?LBB0_17
-?LBB0_16:
+	JMP	cc_UC, ?LBB2_17
+?LBB2_16:
 	MOV	R12, #0
 	MOV	R13, #1
 	SHL	R13, R10
-?LBB0_17:
+?LBB2_17:
 	AND	R7, R13
 	AND	R11, R12
 	OR	R11, R7
-	JMP	cc_EQ, ?LBB0_19
-; %bb.18:                               ; %if.else.i.i
+	JMP	cc_EQ, ?LBB2_19
+; %bb.18:                               ; %if.else
 	AND	R6, #32768
 	OR	R6, #16256
 	MOV	[R0+#6], R4
@@ -106,11 +126,11 @@ _roundf:
 	CALL	___addsf3
 	MOV	R7, R4
 	MOV	R6, R5
-	JMP	cc_UC, ?LBB0_8
-?LBB0_19:
+	JMP	cc_UC, ?LBB2_8
+?LBB2_19:
 	MOV	R7, R5
 	MOV	R6, R4
-	JMP	cc_UC, ?LBB0_8
+	JMP	cc_UC, ?LBB2_8
 	EXTRN	___eqsf2 : NEAR
 	EXTRN	___addsf3 : NEAR
 ROUNDF_PR	ENDS

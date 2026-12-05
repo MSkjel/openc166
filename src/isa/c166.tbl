@@ -22,7 +22,9 @@
 #             cc rel caddr seg condition code, relative word displacement,
 #                              16-bit code address, code segment number
 # encoding  One token per byte. A token is either two hex digits (a literal
-#           byte) or parts joined by ':' and packed from the most significant
+#           byte), "xx" (a byte the CPU ignores: assembled as 00H, any value
+#           decodes - the Infineon manual's "xx"), or parts joined by ':' and
+#           packed from the most significant
 #           bit down. A part is a single hex digit (4 bits), a binary literal
 #           such as %10, or a field reference. A bare field has the class's
 #           natural width; sub-fields are:
@@ -115,7 +117,7 @@ ADDB   | Rb n, Rb m         | 01 n:m          |
 ADDB   | Rb n, [Ri] i       | 09 n:%10:i      |
 ADDB   | Rb n, [Ri+] i      | 09 n:%11:i      |
 ADDB   | Rb n, #d3 v        | 09 n:%0:v       |
-ADDB   | regb r, #d8 v      | 07 r v 00       |
+ADDB   | regb r, #d8 v      | 07 r v xx       |
 ADDB   | regb r, mem a      | 03 r a.lo a.hi  |
 ADDB   | mem a, regb r      | 05 r a.lo a.hi  |
 
@@ -123,7 +125,7 @@ ADDCB  | Rb n, Rb m         | 11 n:m          |
 ADDCB  | Rb n, [Ri] i       | 19 n:%10:i      |
 ADDCB  | Rb n, [Ri+] i      | 19 n:%11:i      |
 ADDCB  | Rb n, #d3 v        | 19 n:%0:v       |
-ADDCB  | regb r, #d8 v      | 17 r v 00       |
+ADDCB  | regb r, #d8 v      | 17 r v xx       |
 ADDCB  | regb r, mem a      | 13 r a.lo a.hi  |
 ADDCB  | mem a, regb r      | 15 r a.lo a.hi  |
 
@@ -131,7 +133,7 @@ SUBB   | Rb n, Rb m         | 21 n:m          |
 SUBB   | Rb n, [Ri] i       | 29 n:%10:i      |
 SUBB   | Rb n, [Ri+] i      | 29 n:%11:i      |
 SUBB   | Rb n, #d3 v        | 29 n:%0:v       |
-SUBB   | regb r, #d8 v      | 27 r v 00       |
+SUBB   | regb r, #d8 v      | 27 r v xx       |
 SUBB   | regb r, mem a      | 23 r a.lo a.hi  |
 SUBB   | mem a, regb r      | 25 r a.lo a.hi  |
 
@@ -139,7 +141,7 @@ SUBCB  | Rb n, Rb m         | 31 n:m          |
 SUBCB  | Rb n, [Ri] i       | 39 n:%10:i      |
 SUBCB  | Rb n, [Ri+] i      | 39 n:%11:i      |
 SUBCB  | Rb n, #d3 v        | 39 n:%0:v       |
-SUBCB  | regb r, #d8 v      | 37 r v 00       |
+SUBCB  | regb r, #d8 v      | 37 r v xx       |
 SUBCB  | regb r, mem a      | 33 r a.lo a.hi  |
 SUBCB  | mem a, regb r      | 35 r a.lo a.hi  |
 
@@ -147,14 +149,14 @@ CMPB   | Rb n, Rb m         | 41 n:m          |
 CMPB   | Rb n, [Ri] i       | 49 n:%10:i      |
 CMPB   | Rb n, [Ri+] i      | 49 n:%11:i      |
 CMPB   | Rb n, #d3 v        | 49 n:%0:v       |
-CMPB   | regb r, #d8 v      | 47 r v 00       |
+CMPB   | regb r, #d8 v      | 47 r v xx       |
 CMPB   | regb r, mem a      | 43 r a.lo a.hi  |
 
 XORB   | Rb n, Rb m         | 51 n:m          |
 XORB   | Rb n, [Ri] i       | 59 n:%10:i      |
 XORB   | Rb n, [Ri+] i      | 59 n:%11:i      |
 XORB   | Rb n, #d3 v        | 59 n:%0:v       |
-XORB   | regb r, #d8 v      | 57 r v 00       |
+XORB   | regb r, #d8 v      | 57 r v xx       |
 XORB   | regb r, mem a      | 53 r a.lo a.hi  |
 XORB   | mem a, regb r      | 55 r a.lo a.hi  |
 
@@ -162,7 +164,7 @@ ANDB   | Rb n, Rb m         | 61 n:m          |
 ANDB   | Rb n, [Ri] i       | 69 n:%10:i      |
 ANDB   | Rb n, [Ri+] i      | 69 n:%11:i      |
 ANDB   | Rb n, #d3 v        | 69 n:%0:v       |
-ANDB   | regb r, #d8 v      | 67 r v 00       |
+ANDB   | regb r, #d8 v      | 67 r v xx       |
 ANDB   | regb r, mem a      | 63 r a.lo a.hi  |
 ANDB   | mem a, regb r      | 65 r a.lo a.hi  |
 
@@ -170,7 +172,7 @@ ORB    | Rb n, Rb m         | 71 n:m          |
 ORB    | Rb n, [Ri] i       | 79 n:%10:i      |
 ORB    | Rb n, [Ri+] i      | 79 n:%11:i      |
 ORB    | Rb n, #d3 v        | 79 n:%0:v       |
-ORB    | regb r, #d8 v      | 77 r v 00       |
+ORB    | regb r, #d8 v      | 77 r v xx       |
 ORB    | regb r, mem a      | 73 r a.lo a.hi  |
 ORB    | mem a, regb r      | 75 r a.lo a.hi  |
 
@@ -268,7 +270,7 @@ MOVB   | [-Rw] m, Rb n      | 89 n:m          |
 MOVB   | [Rw] n, [Rw] m     | C9 n:m          |
 MOVB   | [Rw+] n, [Rw] m    | D9 n:m          |
 MOVB   | [Rw] n, [Rw+] m    | E9 n:m          |
-MOVB   | regb r, #d8 v      | E7 r v 00       |
+MOVB   | regb r, #d8 v      | E7 r v xx       |
 MOVB   | Rb n, [Rw+#d16] m  | F4 n:m.reg m.lo m.hi |
 MOVB   | [Rw+#d16] m, Rb n  | E4 n:m.reg m.lo m.hi |
 MOVB   | [Rw] n, mem a      | A4 0:n a.lo a.hi |

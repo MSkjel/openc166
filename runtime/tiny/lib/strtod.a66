@@ -406,7 +406,7 @@ _strtod:
 	MOV	R10, #0
 ?LBB0_47:
 	MOV	R4, [R0+#50]
-	JB	R4.0, ?LBB0_49
+	JMP	cc_NE, ?LBB0_49
 ; %bb.48:                               ; %for.end74
 	NEG	R10
 ?LBB0_49:
@@ -441,7 +441,7 @@ _strtod:
 	MOV	[R6], R7
 ?LBB0_53:
 	MOV	R12, [R0+#32]
-	JB	R12.0, ?LBB0_55
+	JMP	cc_NE, ?LBB0_55
 ; %bb.54:                               ; %if.end106
 	XOR	R5, #32768
 ?LBB0_55:

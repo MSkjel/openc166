@@ -88,39 +88,17 @@ _strcspn?F	ENDP
 _strpbrk:
 _strpbrk?F	PROC	FAR
 ; %bb.0:                                ; %entry
-	MOV	R4, R12
+	MOV	[-R0], R6
+	MOV	R6, R12
+	CALLS	SEG _strcspn, SOF _strcspn
+	ADD	R4, R6
 	MOVB	RL5, [R4]
-	MOVBZ	R2, RL5
-	JMP	cc_EQ, ?LBB2_6
-; %bb.1:                                ; %for.cond1.preheader.lr.ph.i
-	MOVB	RL1, [R13+]
-	MOV	R5, #0
-	MOVBZ	R10, RL1
-?LBB2_2:
-	MOV	R11, R13
-	MOV	R3, R1
-	CMP	R10, #0
-	JMP	cc_EQ, ?LBB2_5
-?LBB2_3:
-	CMPB	RL3, RL2
-	JMP	cc_EQ, ?LBB2_7
-; %bb.4:                                ; %for.cond1.i
-	MOVB	RL3, [R11+]
-	MOVBZ	R3, RL3
-	CMP	R3, #0
-	JMP	cc_NE, ?LBB2_3
-?LBB2_5:
-	ADD	R5, #1
-	MOV	R11, R4
-	ADD	R11, R5
-	MOVB	RL2, [R11]
-	MOVBZ	R2, RL2
+	MOVBZ	R5, RL5
 	JMP	cc_NE, ?LBB2_2
-?LBB2_6:
+; %bb.1:                                ; %entry
 	MOV	R4, #0
-	RETS
-?LBB2_7:
-	ADD	R4, R5
+?LBB2_2:
+	MOV	R6, [R0+]
 	RETS
 _strpbrk?F	ENDP
 STRSPN_PR	ENDS

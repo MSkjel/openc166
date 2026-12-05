@@ -148,6 +148,11 @@ bool parse_part(const std::string& tok, const FormDef& f, int line, Part& out) {
 
 bool parse_byte(const std::string& tok, const FormDef& f, int line, ByteTemplate& out) {
     out = {};
+    if (tok == "xx") {               // a byte the CPU ignores: encode 00H, decode anything
+        out.count = 1;
+        out.parts[0] = {8, kIgnore, Sub::Full, 0};
+        return true;
+    }
     if (tok.size() == 2 && is_hex(tok[0]) && is_hex(tok[1])) {
         out.count = 1;
         out.parts[0] = {8, kLiteral, Sub::Full, static_cast<std::uint8_t>(std::stoi(tok, nullptr, 16))};
@@ -313,7 +318,7 @@ int main(int argc, char** argv) {
                 break;
             }
             for (int i = 0; i < bt.count; ++i)
-                if (bt.parts[i].operand != kLiteral) used[bt.parts[i].operand] = true;
+                if (bt.parts[i].operand != kLiteral && bt.parts[i].operand != kIgnore) used[bt.parts[i].operand] = true;
             f.bytes.push_back(bt);
         }
         if (!ok) continue;

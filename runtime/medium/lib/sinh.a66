@@ -54,8 +54,8 @@ _sinh:
 	CMP	R5, #0
 	JMP	cc_NE, ?LBB0_5
 ?LBB0_2:
-	JNB	R4.0, ?LBB0_3
-	JMP	cc_UC, ?LBB0_6
+	CMP	R4, #0
+	JMP	cc_NE, ?LBB0_6
 ?LBB0_3:
 	MOV	[R0+#2], R9
 	MOV	[R0], R8
@@ -137,8 +137,7 @@ _sinh:
 	JMP	cc_EQ, ?LBB0_2
 ?LBB0_5:
 	MOV	R4, R10
-	JB	R4.0, ?LBB0_6
-	JMP	cc_UC, ?LBB0_3
+	JMP	cc_EQ, ?LBB0_3
 ?LBB0_6:
 	MOV	R4, #49126
 	MOV	[R0+#14], R4

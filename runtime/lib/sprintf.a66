@@ -67,80 +67,35 @@ _put?F	ENDP
 _vsprintf:
 _vsprintf?F	PROC	FAR
 ; %bb.0:                                ; %entry
-	SUB	R0, #6
-	MOV	R15, R13
-	MOV	[R0+#2], R12
-	MOV	R4, #65534
-	MOV	[R0+#4], R4
-	MOV	[R0], R14
-	MOV	R12, #SOF _put
-	MOV	R13, #SEG _put
-	MOV	R14, R0
-	ADD	R14, #2
-	CALLS	SEG ___c166_format, SOF ___c166_format
-	MOV	R5, [R0+#2]
-	MOV	R1, #0
-	MOVB	[R5], RL1
-	ADD	R0, #6
-	RETS
+	MOV	R15, R14
+	MOV	R14, R13
+	MOV	R13, #65535
+	JMPS	SEG _vsnprintf, SOF _vsnprintf
 _vsprintf?F	ENDP
 	PUBLIC	_snprintf
 _snprintf:
 _snprintf?F	PROC	FAR
 ; %bb.0:                                ; %entry
-	MOV	[-R0], R6
-	SUB	R0, #8
-	MOV	R15, R14
-	MOV	R6, R13
-	MOV	R4, R0
-	ADD	R4, #10
-	MOV	[R0+#2], R4
-	MOV	[R0+#4], R12
-	MOV	R5, R6
-	SUB	R5, #1
-	JMP	cc_NC, ?Ltmp1
-	MOV	R5, #0
-?Ltmp1:
-	MOV	[R0+#6], R5
-	MOV	[R0], R4
-	MOV	R12, #SOF _put
-	MOV	R13, #SEG _put
-	MOV	R14, R0
-	ADD	R14, #4
-	CALLS	SEG ___c166_format, SOF ___c166_format
-	CMP	R6, #0
-	JMP	cc_EQ, ?LBB3_2
-; %bb.1:                                ; %if.then.i
-	MOV	R5, [R0+#4]
-	MOV	R1, #0
-	MOVB	[R5], RL1
-?LBB3_2:
-	ADD	R0, #8
-	MOV	R6, [R0+]
+	SUB	R0, #2
+	MOV	R15, R0
+	ADD	R15, #2
+	MOV	[R0], R15
+	CALLS	SEG _vsnprintf, SOF _vsnprintf
+	ADD	R0, #2
 	RETS
 _snprintf?F	ENDP
 	PUBLIC	_sprintf
 _sprintf:
 _sprintf?F	PROC	FAR
 ; %bb.0:                                ; %entry
-	SUB	R0, #8
-	MOV	R15, R13
-	MOV	R4, R0
-	ADD	R4, #8
-	MOV	[R0+#2], R4
-	MOV	[R0+#4], R12
-	MOV	R5, #65534
-	MOV	[R0+#6], R5
-	MOV	[R0], R4
-	MOV	R12, #SOF _put
-	MOV	R13, #SEG _put
-	MOV	R14, R0
-	ADD	R14, #4
-	CALLS	SEG ___c166_format, SOF ___c166_format
-	MOV	R5, [R0+#4]
-	MOV	R1, #0
-	MOVB	[R5], RL1
-	ADD	R0, #8
+	SUB	R0, #2
+	MOV	R14, R13
+	MOV	R15, R0
+	ADD	R15, #2
+	MOV	[R0], R15
+	MOV	R13, #65535
+	CALLS	SEG _vsnprintf, SOF _vsnprintf
+	ADD	R0, #2
 	RETS
 _sprintf?F	ENDP
 	EXTRN	___c166_format : FAR

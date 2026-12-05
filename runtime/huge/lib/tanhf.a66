@@ -29,9 +29,9 @@ __ZN16__llvm_libc_c1664math5tanhfEf?F	PROC	FAR
 	MOV	[-R0], R8
 	MOV	[-R0], R7
 	MOV	[-R0], R6
-	SUB	R0, #388
-	MOV	R6, [R0+#398]
-	MOV	R5, [R0+#396]
+	SUB	R0, #384
+	MOV	R6, [R0+#394]
+	MOV	R5, [R0+#392]
 	MOV	R4, R5
 	MOV	R10, R6
 	AND	R10, #32767
@@ -777,7 +777,7 @@ __ZN16__llvm_libc_c1664math5tanhfEf?F	PROC	FAR
 	MOV	R6, R5
 ?LBB1_20:
 	MOV	R5, R6
-	ADD	R0, #388
+	ADD	R0, #384
 	MOV	R6, [R0+]
 	MOV	R7, [R0+]
 	MOV	R8, [R0+]
@@ -795,89 +795,137 @@ __ZN16__llvm_libc_c1664math5tanhfEf?F	PROC	FAR
 	CMP	R5, #0
 	JMP	cc_EQ, ?LBB1_28
 ?LBB1_25:
-	MOV	R4, R0
-	ADD	R4, #384
-	MOV	R5, R4
-	AND	R5, #16382
-	SHR	R4, #13
-	AND	R4, #6
 	JB	R6.15, ?LBB1_27
 ; %bb.26:                               ; %if.then40
-	MOV	R8, [R4+#65024]
-	MOV	R9, R8
-	SHL	R9, #14
-	OR	R9, R5
-	SHR	R8, #2
+	MOV	R4, #16256
+	MOV	[R0+#2], R4
 	MOV	R4, #0
-	EXTS	R8, #1
-	MOV	[R9], R4
-	MOV	R6, R9
-	MOV	R7, R8
-	ADD	R6, #2
-	ADDC	R7, #0
-	MOV	R5, #16256
-	EXTS	R7, #1
-	MOV	[R6], R5
-	EXTS	R8, #1
-	MOV	R5, [R9]
-	EXTS	R7, #1
-	MOV	R10, [R6]
-	MOV	R11, #32896
-	MOV	[R0+#6], R11
-	MOV	[R0+#4], R4
-	MOV	[R0+#2], R10
-	MOV	[R0], R5
-	CALLS	SEG ___addsf3, SOF ___addsf3
-	EXTS	R8, #1
-	MOV	[R9], R4
-	EXTS	R7, #1
-	MOV	[R6], R5
-	EXTS	R8, #1
-	MOV	R4, [R9]
-	EXTS	R7, #1
-	MOV	R6, [R6]
-	JMP	cc_UC, ?LBB1_20
+	MOV	[R0], R4
+	CALLS	SEG __ZN16__llvm_libc_c1666fputil26round_result_slightly_downIfEET_S2_, SOF __ZN16__llvm_libc_c1666fputil26round_result_slightly_downIfEET_S2_
+	JMP	cc_UC, ?LBB1_19
 ?LBB1_27:
-	MOV	R8, [R4+#65024]
-	MOV	R9, R8
-	SHL	R9, #14
-	OR	R9, R5
-	SHR	R8, #2
+	MOV	R4, #49024
+	MOV	[R0+#2], R4
 	MOV	R4, #0
-	EXTS	R8, #1
-	MOV	[R9], R4
-	MOV	R6, R8
-	MOV	R7, R9
-	ADD	R7, #2
-	ADDC	R6, #0
-	MOV	R5, #49024
-	EXTS	R6, #1
-	MOV	[R7], R5
-	EXTS	R8, #1
-	MOV	R5, [R9]
-	EXTS	R6, #1
-	MOV	R10, [R7]
-	MOV	R11, #128
-	MOV	[R0+#6], R11
-	MOV	[R0+#4], R4
-	MOV	[R0+#2], R10
-	MOV	[R0], R5
-	CALLS	SEG ___addsf3, SOF ___addsf3
-	EXTS	R8, #1
-	MOV	[R9], R4
-	EXTS	R6, #1
-	MOV	[R7], R5
-	EXTS	R8, #1
-	MOV	R4, [R9]
-	EXTS	R6, #1
-	MOV	R6, [R7]
-	JMP	cc_UC, ?LBB1_20
+	MOV	[R0], R4
+	CALLS	SEG __ZN16__llvm_libc_c1666fputil24round_result_slightly_upIfEET_S2_, SOF __ZN16__llvm_libc_c1666fputil24round_result_slightly_upIfEET_S2_
+	JMP	cc_UC, ?LBB1_19
 ?LBB1_28:
 	AND	R6, #32768
 	OR	R6, #16256
 	MOV	R4, #0
 	JMP	cc_UC, ?LBB1_20
 __ZN16__llvm_libc_c1664math5tanhfEf?F	ENDP
+__ZN16__llvm_libc_c1666fputil26round_result_slightly_downIfEET_S2_:
+__ZN16__llvm_libc_c1666fputil26round_result_slightly_downIfEET_S2_?F	PROC	FAR
+; %bb.0:                                ; %entry
+	MOV	[-R0], R9
+	MOV	[-R0], R8
+	MOV	[-R0], R7
+	MOV	[-R0], R6
+	SUB	R0, #12
+	MOV	R4, [R0+#22]
+	MOV	R5, [R0+#20]
+	MOV	R10, R0
+	ADD	R10, #8
+	MOV	R11, R10
+	AND	R11, #16382
+	SHR	R10, #13
+	AND	R10, #6
+	MOV	R6, [R10+#65024]
+	MOV	R7, R6
+	SHL	R7, #14
+	OR	R7, R11
+	SHR	R6, #2
+	EXTS	R6, #1
+	MOV	[R7], R5
+	MOV	R8, R7
+	MOV	R9, R6
+	ADD	R8, #2
+	ADDC	R9, #0
+	EXTS	R9, #1
+	MOV	[R8], R4
+	EXTS	R6, #1
+	MOV	R4, [R7]
+	EXTS	R9, #1
+	MOV	R5, [R8]
+	MOV	R10, #32896
+	MOV	[R0+#6], R10
+	MOV	R10, #0
+	MOV	[R0+#4], R10
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALLS	SEG ___addsf3, SOF ___addsf3
+	EXTS	R6, #1
+	MOV	[R7], R4
+	EXTS	R9, #1
+	MOV	[R8], R5
+	EXTS	R6, #1
+	MOV	R4, [R7]
+	EXTS	R9, #1
+	MOV	R5, [R8]
+	ADD	R0, #12
+	MOV	R6, [R0+]
+	MOV	R7, [R0+]
+	MOV	R8, [R0+]
+	MOV	R9, [R0+]
+	RETS
+__ZN16__llvm_libc_c1666fputil26round_result_slightly_downIfEET_S2_?F	ENDP
+__ZN16__llvm_libc_c1666fputil24round_result_slightly_upIfEET_S2_:
+__ZN16__llvm_libc_c1666fputil24round_result_slightly_upIfEET_S2_?F	PROC	FAR
+; %bb.0:                                ; %entry
+	MOV	[-R0], R9
+	MOV	[-R0], R8
+	MOV	[-R0], R7
+	MOV	[-R0], R6
+	SUB	R0, #12
+	MOV	R4, [R0+#22]
+	MOV	R5, [R0+#20]
+	MOV	R10, R0
+	ADD	R10, #8
+	MOV	R11, R10
+	AND	R11, #16382
+	SHR	R10, #13
+	AND	R10, #6
+	MOV	R6, [R10+#65024]
+	MOV	R7, R6
+	SHL	R7, #14
+	OR	R7, R11
+	SHR	R6, #2
+	EXTS	R6, #1
+	MOV	[R7], R5
+	MOV	R8, R7
+	MOV	R9, R6
+	ADD	R8, #2
+	ADDC	R9, #0
+	EXTS	R9, #1
+	MOV	[R8], R4
+	EXTS	R6, #1
+	MOV	R4, [R7]
+	EXTS	R9, #1
+	MOV	R5, [R8]
+	MOV	R10, #128
+	MOV	[R0+#6], R10
+	MOV	R10, #0
+	MOV	[R0+#4], R10
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALLS	SEG ___addsf3, SOF ___addsf3
+	EXTS	R6, #1
+	MOV	[R7], R4
+	EXTS	R9, #1
+	MOV	[R8], R5
+	EXTS	R6, #1
+	MOV	R4, [R7]
+	EXTS	R9, #1
+	MOV	R5, [R8]
+	ADD	R0, #12
+	MOV	R6, [R0+]
+	MOV	R7, [R0+]
+	MOV	R8, [R0+]
+	MOV	R9, [R0+]
+	RETS
+__ZN16__llvm_libc_c1666fputil24round_result_slightly_upIfEET_S2_?F	ENDP
 TANHF_PR	ENDS
 TANHF_XC	SECTION	XCONST WORD PUBLIC 'CHUGEROM'
 	EVEN

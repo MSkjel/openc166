@@ -23,7 +23,6 @@ _strncpy?F	PROC	FAR
 	EXTS	R15, #1
 	MOVB	RL1, [R14]
 	MOVBZ	R1, RL1
-	CMP	R1, #0
 	JMP	cc_EQ, ?LBB0_4
 ; %bb.3:                                ; %for.body
 	ADD	R14, #1
@@ -42,7 +41,7 @@ _strncpy?F	PROC	FAR
 	MOV	R13, R3
 	CMP	R1, #0
 	JMP	cc_NE, ?LBB0_2
-	JMP	cc_UC, ?LBB0_6
+	RETS
 ?LBB0_4:
 	MOV	R14, R12
 	MOV	R15, R13

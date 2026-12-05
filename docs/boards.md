@@ -64,6 +64,7 @@ or `MHz` (`"24MHz"`). Underscores are ignored (`"0x7_FFFF"`).
 | `chip` | **required**: `c166`, `c167`, `c167cr` or `c167cs` |
 | `clock_hz` | fCPU; default 25 MHz. Every peripheral times itself from it |
 | `reset` | register values the chip latches at reset |
+| `irom` | the on-chip mask ROM (see below) |
 | `chip_selects` | the external devices, `cs0` .. `cs4` |
 | `inputs` | default input values |
 | `ssc` | the SSC's default reply |
@@ -86,7 +87,7 @@ Only `c167cs` has XPERCON (0F024H); on the others the address reads 0 and a
 write is reported as unmodelled.
 
 Every chip has the C167 interrupt table and the modelled peripherals
-(ASC0, CAPCOM, SSC, A/D converter, watchdog; see
+(ASC0, CAPCOM, GPT2, SSC, A/D converter, watchdog; see
 [simulator.md](simulator.md)). The CAN modules are logged storage.
 
 ## Reset configuration
@@ -100,6 +101,24 @@ configuration pins) and the XPERCON reset value:
 | `buscon0` | 0000H |
 | `rp0h` | 0FFH |
 | `xpercon` | the chip's |
+
+## On-chip ROM
+
+Chips with a mask ROM (C167CR-4RM and similar, as in Bosch ME7.x and
+EDC15 ECUs) run their reset and bootstrap code from it. `irom` gives its
+contents, with the members of `rom` (`image`, `offset`, `size`, `fill`), at
+most 64 KB:
+
+```jsonc
+"irom":  { "image": "irom.bin" },        // 32 KB dumped from the chip
+"reset": { "syscon": "0x0400" }          // ROMEN: EA pin high at reset
+```
+
+The ROM is mapped while SYSCON.ROMEN (bit 10) is set: at 0, or in segment 1
+(10000H) with SYSCON.ROMS1 (bit 12). There it outranks the external bus, as
+XRAM does; with ROMEN clear the external bus (CS0) answers at 0 instead.
+ROMEN comes from the EA pin at reset, so a board that starts in the ROM sets
+it in `reset.syscon`; the code can change ROMEN and ROMS1 until EINIT.
 
 ## Chip selects
 
@@ -147,6 +166,15 @@ An AMD-style flash chip with its command set:
   bit while programming, 0 while erasing), DQ6 toggling, DQ3 (the erase has
   started), DQ2 toggling in the sectors being erased.
 
+| Model | Device ID (word mode) | Sectors, from address 0 |
+|---|---|---|
+| `am29f400bb` | 22ABH | 16, 8, 8, 32 KB, then 7 x 64 KB |
+| `am29f400bt` | 2223H | 7 x 64 KB, then 32, 8, 8, 16 KB |
+| `am29f800bb` | 2258H | 16, 8, 8, 32 KB, then 15 x 64 KB |
+| `am29f800bt` | 22D6H | 15 x 64 KB, then 32, 8, 8, 16 KB |
+
+The manufacturer ID is 0001H (AMD).
+
 The operations take virtual time, and their state and the array are part of
 snapshots, so reverse execution steps back over a flash write. A write
 outside a command is reported as unmodelled. Not modelled: erase suspend
@@ -155,7 +183,7 @@ limit exceeded).
 
 | Member | |
 |---|---|
-| `model` | **required**: `am29f400bb` or `am29f400bt` (512 KB, bottom or top boot block) |
+| `model` | **required**: `am29f400bb` or `am29f400bt` (512 KB), `am29f800bb` or `am29f800bt` (1 MB, as in Bosch ME7.x); `bb`/`bt` = bottom or top boot block |
 | `image`, `offset`, `fill`, `mask` | as for `rom`; the size is the chip's |
 | `bus_width` | 16 (default) or 8 |
 | `program_us` | time to program a word; default 12 |
@@ -186,7 +214,9 @@ shows what the firmware expects there.
 ```
 
 Scripts and command-line options (`--adc`, `--freeze-watchdog`) still
-change these after the board is built.
+change these after the board is built. The A/D inputs are voltages outside
+the chip: a reset of the CPU (watchdog, SRST, a power-on reset after the
+first) keeps them; channels not given read 200H.
 
 ## Writing a board for another ECU
 

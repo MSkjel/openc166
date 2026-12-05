@@ -186,9 +186,9 @@ std::shared_ptr<Device> make_device(const std::string& cs, const Value& dev, con
         allow(dev, {"device", "name", "model", "image", "offset", "fill", "mask", "bus_width", "program_us",
                     "sector_erase_ms", "chip_erase_ms"});
         const Value* model = dev.find("model");
-        if (!model) fail(dev, "a flash needs \"model\" (am29f400bb or am29f400bt)");
+        if (!model) fail(dev, "a flash needs \"model\" (am29f400bb, am29f400bt, am29f800bb or am29f800bt)");
         auto geometry = Flash::model(lower(model->as_string()));
-        if (!geometry) fail(*model, "unknown flash model '" + model->as_string() + "' (expected am29f400bb or am29f400bt)");
+        if (!geometry) fail(*model, "unknown flash model '" + model->as_string() + "' (expected am29f400bb, am29f400bt, am29f800bb or am29f800bt)");
         std::uint64_t size = 0;
         for (const auto& [off, len] : geometry->sectors) size = std::max<std::uint64_t>(size, off + len);
         auto data = contents(dev, src, size, false);
@@ -227,7 +227,7 @@ BoardConfig load_board(std::string_view text, const BoardSource& src, const std:
         const Value root = json::parse(text);
         if (!root.is_object()) fail(root, "a board file is a JSON object");
         allow(root, {"format", "version", "name", "description", "chip", "clock_hz", "reset", "chip_selects",
-                     "inputs", "ssc", "options"});
+                     "irom", "inputs", "ssc", "options"});
         if (const Value* fmt = root.find("format"); fmt && fmt->as_string() != "openc166-board")
             fail(*fmt, "not an openc166 board file");
         if (const Value* ver = root.find("version"); ver && ver->as_int() != 1)
@@ -258,6 +258,19 @@ BoardConfig load_board(std::string_view text, const BoardSource& src, const std:
             word("buscon0", b.buscon0_reset);
             word("rp0h", b.rp0h_reset);
             word("xpercon", b.xpercon_reset);
+        }
+        // The on-chip mask ROM (C167CR-4RM and similar): mapped at 0 (or in
+        // segment 1 with SYSCON.ROMS1) while SYSCON.ROMEN is set, which the EA
+        // pin sets at reset ("reset": {"syscon": "0x0400"}). It outranks the
+        // external bus like XRAM does.
+        if (const Value* irom = root.find("irom")) {
+            allow(*irom, {"image", "offset", "size", "fill"});
+            auto data = contents(*irom, src, std::nullopt, true);
+            if (data.size() > 0x10000) fail(*irom, "the internal ROM is at most 64 KB");
+            const Addr size = static_cast<Addr>(data.size());
+            const Addr mask = mask_for(data.size());
+            b.internal.insert(b.internal.begin(),
+                              Region{0, size, Region::kRomen, std::make_shared<Rom>("IROM", std::move(data), mask)});
         }
         if (const Value* css = root.find("chip_selects")) {
             allow(*css, {"cs0", "cs1", "cs2", "cs3", "cs4"});

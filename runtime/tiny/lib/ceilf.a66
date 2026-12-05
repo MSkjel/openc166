@@ -10,6 +10,26 @@ CEILF_PR	SECTION	CODE WORD PUBLIC 'CPROGRAM'
 	PUBLIC	_ceilf
 _ceilf:
 ; %bb.0:                                ; %entry
+	SUB	R0, #4
+	MOV	R4, [R0+#4]
+	MOV	R5, [R0+#6]
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALL	__ZN16__llvm_libc_c1664math5ceilfEf
+	ADD	R0, #4
+	RET
+__ZN16__llvm_libc_c1664math5ceilfEf:
+; %bb.0:                                ; %entry
+	SUB	R0, #4
+	MOV	R4, [R0+#4]
+	MOV	R5, [R0+#6]
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALL	__ZN16__llvm_libc_c1666fputil4ceilIfTnNS_3cpp9enable_ifIXsr3cppE19is_floating_point_vIT_EEiE4typeELi0EEES4_S4_
+	ADD	R0, #4
+	RET
+__ZN16__llvm_libc_c1666fputil4ceilIfTnNS_3cpp9enable_ifIXsr3cppE19is_floating_point_vIT_EEiE4typeELi0EEES4_S4_:
+; %bb.0:                                ; %entry
 	MOV	[-R0], R9
 	MOV	[-R0], R8
 	MOV	[-R0], R7
@@ -25,50 +45,50 @@ _ceilf:
 	MOV	[R0], R7
 	CALL	___eqsf2
 	OR	R5, R4
-	JMP	cc_EQ, ?LBB0_15
+	JMP	cc_EQ, ?LBB2_15
 ; %bb.1:                                ; %entry
 	MOV	R4, R8
 	AND	R4, #32640
 	CMP	R4, #32639
-	JMP	cc_UGT, ?LBB0_15
-; %bb.2:                                ; %if.end.i.i
+	JMP	cc_UGT, ?LBB2_15
+; %bb.2:                                ; %if.end
 	MOV	R4, R8
 	SHR	R4, #7
 	MOVBZ	R5, RL4
 	CMP	R5, #149
-	JMP	cc_UGT, ?LBB0_15
-; %bb.3:                                ; %if.end5.i.i
+	JMP	cc_UGT, ?LBB2_15
+; %bb.3:                                ; %if.end5
 	CMP	R5, #126
-	JMP	cc_UGT, ?LBB0_7
-; %bb.4:                                ; %if.then7.i.i
+	JMP	cc_UGT, ?LBB2_7
+; %bb.4:                                ; %if.then7
 	MOV	R6, #32768
-	JB	R8.15, ?LBB0_6
-; %bb.5:                                ; %if.then7.i.i
+	JB	R8.15, ?LBB2_6
+; %bb.5:                                ; %if.then7
 	MOV	R6, #16256
-?LBB0_6:
+?LBB2_6:
 	MOV	R7, #0
-	JMP	cc_UC, ?LBB0_15
-?LBB0_7:
+	JMP	cc_UC, ?LBB2_15
+?LBB2_7:
 	MOV	R4, #150
 	MOV	R9, #65535
 	SUB	R4, R5
-	JNB	R4.4, ?LBB0_9
+	JNB	R4.4, ?LBB2_9
 ; %bb.8:
 	SHL	R9, R4
 	MOV	R5, #0
-	JMP	cc_UC, ?LBB0_10
-?LBB0_9:
+	JMP	cc_UC, ?LBB2_10
+?LBB2_9:
 	MOV	R5, R9
 	SHL	R5, R4
-?LBB0_10:
+?LBB2_10:
 	AND	R5, R7
 	AND	R9, R8
 	CMP	R9, R8
-	JMP	cc_NE, ?LBB0_12
+	JMP	cc_NE, ?LBB2_12
 ; %bb.11:
 	CMP	R5, R7
-	JMP	cc_EQ, ?LBB0_15
-?LBB0_12:
+	JMP	cc_EQ, ?LBB2_15
+?LBB2_12:
 	MOV	R4, #16256
 	MOV	[R0+#6], R4
 	MOV	R4, #0
@@ -77,13 +97,13 @@ _ceilf:
 	MOV	[R0], R5
 	MOV	R7, R5
 	CALL	___addsf3
-	JB	R8.15, ?LBB0_14
-; %bb.13:                               ; %if.end13.i.i
+	JB	R8.15, ?LBB2_14
+; %bb.13:                               ; %if.end13
 	MOV	R9, R5
 	MOV	R7, R4
-?LBB0_14:
+?LBB2_14:
 	MOV	R6, R9
-?LBB0_15:
+?LBB2_15:
 	MOV	R4, R7
 	MOV	R5, R6
 	ADD	R0, #8

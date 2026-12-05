@@ -45,14 +45,14 @@ __ZN16__llvm_libc_c1664math4log2Ed:
 	MOV	[-R0], R8
 	MOV	[-R0], R7
 	MOV	[-R0], R6
-	SUB	R0, #436
-	MOV	R7, [R0+#450]
-	MOV	R6, [R0+#448]
-	MOV	R11, [R0+#446]
-	MOV	R8, [R0+#444]
+	SUB	R0, #292
+	MOV	R7, [R0+#306]
+	MOV	R6, [R0+#304]
+	MOV	R11, [R0+#302]
+	MOV	R9, [R0+#300]
 	MOV	R12, R0
-	ADD	R12, #452
-	MOV	R4, R8
+	ADD	R12, #308
+	MOV	R4, R9
 	OR	R4, R6
 	MOV	R5, R7
 	XOR	R5, #16368
@@ -60,10 +60,10 @@ __ZN16__llvm_libc_c1664math4log2Ed:
 	OR	R5, R4
 	JMP	cc_NE, ?LBB1_2
 ; %bb.1:
-	MOV	R8, #0
-	MOV	R13, R8
-	MOV	R9, R8
-	MOV	R4, R8
+	MOV	R9, #0
+	MOV	R13, R9
+	MOV	R8, R9
+	MOV	R4, R9
 	JMP	cc_UC, ?LBB1_27
 ?LBB1_2:
 	MOV	R4, R6
@@ -83,41 +83,41 @@ __ZN16__llvm_libc_c1664math4log2Ed:
 ?LBB1_4:
 	MOV	[R0+#72], R12
 	MOV	R4, #64513
-	MOV	[R0+#82], R11
+	MOV	[R0+#70], R11
 	JNB	R5.0, ?LBB1_5
 	JMP	cc_UC, ?LBB1_25
 ?LBB1_5:
 	MOV	R4, R7
-	MOV	R9, #0
-	MOV	[R0+#14], R9
-	MOV	[R0+#12], R9
-	MOV	[R0+#10], R9
-	MOV	[R0+#8], R9
+	MOV	R8, #0
+	MOV	[R0+#14], R8
+	MOV	[R0+#12], R8
+	MOV	[R0+#10], R8
+	MOV	[R0+#8], R8
 	MOV	[R0+#2], R11
-	MOV	[R0], R8
+	MOV	[R0], R9
 	MOV	[R0+#4], R6
-	MOV	[R0+#80], R4
+	MOV	[R0+#74], R4
 	MOV	[R0+#6], R4
 	CALL	___nedf2
 	OR	R5, R4
 	JMP	cc_NE, ?LBB1_7
 ; %bb.6:                                ; %if.then17
-	MOV	R8, #0
+	MOV	R9, #0
 	MOV	R4, #34
 	MOV	_errno, R4
 	MOV	R4, #65520
-	MOV	R13, R8
+	MOV	R13, R9
 	JMP	cc_UC, ?LBB1_26
 ?LBB1_7:
-	MOV	R14, [R0+#80]
+	MOV	R14, [R0+#74]
 	MOV	R12, [R0+#72]
-	MOV	R13, [R0+#82]
+	MOV	R13, [R0+#70]
 	JNB	R7.15, ?LBB1_22
 ; %bb.8:                                ; %if.end22
 	MOV	R10, #0
 	MOV	R5, #1
 	MOV	R4, R5
-	CMP	R8, #0
+	CMP	R9, #0
 	JMP	cc_NE, ?LBB1_10
 ; %bb.9:                                ; %if.end22
 	MOV	R4, R10
@@ -158,16 +158,16 @@ __ZN16__llvm_libc_c1664math4log2Ed:
 	MOV	R4, #33
 	MOV	_errno, R4
 	MOV	R4, #32760
-	MOV	R8, #0
-	MOV	R13, R8
-	MOV	R9, R8
+	MOV	R9, #0
+	MOV	R13, R9
+	MOV	R8, R9
 	JMP	cc_UC, ?LBB1_27
 ?LBB1_22:
 	CPL	R7
 	AND	R7, #32752
 	JMP	cc_NE, ?LBB1_24
 ; %bb.23:
-	MOV	R9, R6
+	MOV	R8, R6
 	MOV	R4, R14
 	JMP	cc_UC, ?LBB1_27
 ?LBB1_24:
@@ -178,33 +178,33 @@ __ZN16__llvm_libc_c1664math4log2Ed:
 	MOV	[R0+#10], R4
 	MOV	[R0+#8], R4
 	MOV	[R0+#2], R13
-	MOV	[R0], R8
+	MOV	[R0], R9
 	MOV	[R0+#4], R6
 	MOV	[R0+#6], R14
 	CALL	___muldf3
 	MOV	R7, [R0+#22]
 	MOV	R6, [R0+#20]
 	MOV	R4, [R0+#18]
-	MOV	[R0+#82], R4
-	MOV	R8, [R0+#16]
+	MOV	[R0+#70], R4
+	MOV	R9, [R0+#16]
 	MOV	R4, #64461
 ?LBB1_25:
 	MOV	R5, R6
 	SHR	R5, #13
-	MOV	R9, R7
-	SHL	R9, #3
-	OR	R9, R5
-	AND	R9, #127
-	MOV	[R0+#74], R9
-	SHL	R9, #3
-	MOV	R5, [R9+#__ZN16__llvm_libc_c16625common_constants_internal2RDE]
-	MOV	[R0+#80], R5
-	MOV	R5, [R9+#__ZN16__llvm_libc_c16625common_constants_internal2RDE+2]
-	MOV	[R0+#78], R5
-	MOV	R5, [R9+#__ZN16__llvm_libc_c16625common_constants_internal2RDE+4]
-	MOV	[R0+#76], R5
-	MOV	R5, [R9+#__ZN16__llvm_libc_c16625common_constants_internal2RDE+6]
-	MOV	[R0+#70], R5
+	MOV	R8, R7
+	SHL	R8, #3
+	OR	R8, R5
+	AND	R8, #127
+	MOV	[R0+#74], R8
+	SHL	R8, #3
+	MOV	R5, [R8+#__ZN16__llvm_libc_c16625common_constants_internal2RDE]
+	MOV	[R0+#68], R5
+	MOV	R5, [R8+#__ZN16__llvm_libc_c16625common_constants_internal2RDE+2]
+	MOV	[R0+#66], R5
+	MOV	R5, [R8+#__ZN16__llvm_libc_c16625common_constants_internal2RDE+4]
+	MOV	[R0+#64], R5
+	MOV	R5, [R8+#__ZN16__llvm_libc_c16625common_constants_internal2RDE+6]
+	MOV	[R0+#54], R5
 	MOV	R12, R7
 	MOV	R5, R6
 	ADD	R5, #8192
@@ -215,21 +215,29 @@ __ZN16__llvm_libc_c1664math4log2Ed:
 	ASHR	R13, #15
 	CALL	___floatsidf
 	MOV	R4, [R0]
-	MOV	[R0+#56], R4
+	MOV	[R0+#62], R4
 	MOV	R4, [R0+#2]
-	MOV	[R0+#54], R4
+	MOV	[R0+#60], R4
 	MOV	R4, [R0+#4]
-	MOV	[R0+#52], R4
+	MOV	[R0+#58], R4
 	MOV	R4, [R0+#6]
-	MOV	[R0+#50], R4
+	MOV	[R0+#56], R4
 	AND	R7, #15
 	OR	R7, #16368
 	MOV	R4, #0
+	MOV	[R0+#282], R4
+	MOV	[R0+#280], R4
+	MOV	[R0+#278], R4
+	MOV	[R0+#276], R4
+	MOV	[R0+#290], R4
+	MOV	[R0+#288], R4
+	MOV	[R0+#286], R4
+	MOV	[R0+#284], R4
 	MOV	[R0+#10], R4
 	MOV	[R0+#8], R4
-	MOV	R4, [R0+#82]
+	MOV	R4, [R0+#70]
 	MOV	[R0+#2], R4
-	MOV	[R0], R8
+	MOV	[R0], R9
 	MOV	[R0+#4], R6
 	AND	R6, #57344
 	MOV	[R0+#12], R6
@@ -240,25 +248,25 @@ __ZN16__llvm_libc_c1664math4log2Ed:
 	MOV	R5, [R0+#18]
 	MOV	R10, [R0+#20]
 	MOV	R11, [R0+#22]
-	MOV	R6, [R9+#__ZN16__llvm_libc_c16625common_constants_internal2CDE]
-	MOV	R7, [R9+#__ZN16__llvm_libc_c16625common_constants_internal2CDE+2]
-	MOV	R8, [R9+#__ZN16__llvm_libc_c16625common_constants_internal2CDE+4]
-	MOV	R9, [R9+#__ZN16__llvm_libc_c16625common_constants_internal2CDE+6]
-	MOV	R12, [R0+#70]
+	MOV	R6, [R8+#__ZN16__llvm_libc_c16625common_constants_internal2CDE]
+	MOV	R7, [R8+#__ZN16__llvm_libc_c16625common_constants_internal2CDE+2]
+	MOV	R9, [R8+#__ZN16__llvm_libc_c16625common_constants_internal2CDE+4]
+	MOV	R8, [R8+#__ZN16__llvm_libc_c16625common_constants_internal2CDE+6]
+	MOV	R12, [R0+#54]
 	MOV	[R0+#6], R12
-	MOV	R12, [R0+#76]
+	MOV	R12, [R0+#64]
 	MOV	[R0+#4], R12
-	MOV	R12, [R0+#78]
+	MOV	R12, [R0+#66]
 	MOV	[R0+#2], R12
-	MOV	R12, [R0+#80]
+	MOV	R12, [R0+#68]
 	MOV	[R0], R12
 	MOV	[R0+#14], R11
 	MOV	[R0+#12], R10
 	MOV	[R0+#10], R5
 	MOV	[R0+#8], R4
 	CALL	___muldf3
-	MOV	[R0+#14], R9
-	MOV	[R0+#12], R8
+	MOV	[R0+#14], R8
+	MOV	[R0+#12], R9
 	MOV	[R0+#10], R7
 	MOV	[R0+#8], R6
 	MOV	R4, [R0+#22]
@@ -270,79 +278,53 @@ __ZN16__llvm_libc_c1664math4log2Ed:
 	MOV	R4, [R0+#16]
 	MOV	[R0], R4
 	CALL	___adddf3
-	MOV	R12, [R0+#16]
-	MOV	[R0+#30], R12
-	MOV	R5, [R0+#18]
-	MOV	[R0+#28], R5
-	MOV	R10, [R0+#20]
-	MOV	[R0+#26], R10
-	MOV	R11, [R0+#22]
-	MOV	[R0+#24], R11
-	MOV	R4, [R0+#74]
-	SHL	R4, #4
-	MOV	[R0+#74], R4
-	MOV	R8, [R4+#__ZN16__llvm_libc_c1664math13log2_internal6LOG_R1E+8]
-	MOV	R6, [R4+#__ZN16__llvm_libc_c1664math13log2_internal6LOG_R1E+10]
-	MOV	R7, [R4+#__ZN16__llvm_libc_c1664math13log2_internal6LOG_R1E+12]
-	MOV	R9, [R4+#__ZN16__llvm_libc_c1664math13log2_internal6LOG_R1E+14]
-	MOV	[R0+#6], R9
-	MOV	[R0+#4], R7
-	MOV	[R0+#2], R6
-	MOV	[R0], R8
-	MOV	[R0+#14], R11
-	MOV	[R0+#12], R10
-	MOV	[R0+#10], R5
-	MOV	[R0+#8], R12
-	CALL	___adddf3
-	MOV	R11, [R0+#16]
-	MOV	[R0+#76], R11
-	MOV	R4, [R0+#18]
-	MOV	[R0+#82], R4
-	MOV	R5, [R0+#20]
-	MOV	[R0+#80], R5
-	MOV	R10, [R0+#22]
-	MOV	[R0+#78], R10
-	MOV	[R0+#14], R9
-	MOV	[R0+#12], R7
-	MOV	[R0+#10], R6
-	MOV	[R0+#8], R8
-	MOV	[R0+#6], R10
-	MOV	[R0+#4], R5
+	MOV	R9, [R0+#16]
+	MOV	R6, [R0+#18]
+	MOV	R8, [R0+#20]
+	MOV	R7, [R0+#22]
+	MOV	R5, [R0+#74]
+	SHL	R5, #4
+	MOV	[R0+#74], R5
+	MOV	R4, [R5+#__ZN16__llvm_libc_c1664math13log2_internal6LOG_R1E+14]
+	MOV	[R0+#6], R4
+	MOV	R4, [R5+#__ZN16__llvm_libc_c1664math13log2_internal6LOG_R1E+12]
+	MOV	[R0+#4], R4
+	MOV	R4, [R5+#__ZN16__llvm_libc_c1664math13log2_internal6LOG_R1E+10]
 	MOV	[R0+#2], R4
-	MOV	[R0], R11
-	CALL	___subdf3
-	MOV	R4, [R0+#16]
-	MOV	R5, [R0+#18]
-	MOV	R10, [R0+#20]
-	MOV	R11, [R0+#22]
-	MOV	R7, [R0+#24]
-	MOV	[R0+#6], R7
-	MOV	R6, [R0+#26]
-	MOV	[R0+#4], R6
-	MOV	R8, [R0+#28]
-	MOV	[R0+#2], R8
-	MOV	R9, [R0+#30]
-	MOV	[R0], R9
-	MOV	[R0+#14], R11
-	MOV	[R0+#12], R10
-	MOV	[R0+#10], R5
-	MOV	[R0+#8], R4
-	CALL	___subdf3
-	MOV	R4, [R0+#16]
-	MOV	[R0+#62], R4
-	MOV	R4, [R0+#18]
-	MOV	[R0+#60], R4
-	MOV	R4, [R0+#20]
-	MOV	[R0+#58], R4
-	MOV	R4, [R0+#22]
-	MOV	[R0+#48], R4
+	MOV	R4, [R5+#__ZN16__llvm_libc_c1664math13log2_internal6LOG_R1E+8]
+	MOV	[R0], R4
 	MOV	[R0+#14], R7
-	MOV	[R0+#12], R6
-	MOV	[R0+#10], R8
+	MOV	[R0+#12], R8
+	MOV	[R0+#10], R6
+	MOV	[R0+#8], R9
+	CALL	__ZN16__llvm_libc_c1666fputil9exact_addILb1EdEENS_10NumberPairIT0_EES3_S3_
+	MOV	R4, [R0+#20]
+	MOV	[R0+#54], R4
+	MOV	[R0+#280], R4
+	MOV	R4, [R0+#22]
+	MOV	[R0+#50], R4
+	MOV	[R0+#282], R4
+	MOV	R4, [R0+#16]
+	MOV	[R0+#52], R4
+	MOV	[R0+#276], R4
+	MOV	R4, [R0+#18]
+	MOV	[R0+#48], R4
+	MOV	[R0+#278], R4
+	MOV	R4, [R0+#30]
+	MOV	[R0+#290], R4
+	MOV	R4, [R0+#28]
+	MOV	[R0+#288], R4
+	MOV	R4, [R0+#26]
+	MOV	[R0+#286], R4
+	MOV	R4, [R0+#24]
+	MOV	[R0+#284], R4
+	MOV	[R0+#14], R7
+	MOV	[R0+#12], R8
+	MOV	[R0+#10], R6
 	MOV	[R0+#8], R9
 	MOV	[R0+#6], R7
-	MOV	[R0+#4], R6
-	MOV	[R0+#2], R8
+	MOV	[R0+#4], R8
+	MOV	[R0+#2], R6
 	MOV	[R0], R9
 	CALL	___muldf3
 	MOV	R4, [R0+#16]
@@ -361,8 +343,8 @@ __ZN16__llvm_libc_c1664math4log2Ed:
 	MOV	R4, #19099
 	MOV	[R0+#8], R4
 	MOV	[R0+#6], R7
-	MOV	[R0+#4], R6
-	MOV	[R0+#2], R8
+	MOV	[R0+#4], R8
+	MOV	[R0+#2], R6
 	MOV	[R0], R9
 	CALL	___muldf3
 	MOV	R4, #49119
@@ -397,8 +379,8 @@ __ZN16__llvm_libc_c1664math4log2Ed:
 	MOV	R4, #33340
 	MOV	[R0+#8], R4
 	MOV	[R0+#6], R7
-	MOV	[R0+#4], R6
-	MOV	[R0+#2], R8
+	MOV	[R0+#4], R8
+	MOV	[R0+#2], R6
 	MOV	[R0], R9
 	CALL	___muldf3
 	MOV	R4, #0
@@ -435,8 +417,8 @@ __ZN16__llvm_libc_c1664math4log2Ed:
 	MOV	R4, #9431
 	MOV	[R0+#8], R4
 	MOV	[R0+#6], R7
-	MOV	[R0+#4], R6
-	MOV	[R0+#2], R8
+	MOV	[R0+#4], R8
+	MOV	[R0+#2], R6
 	MOV	[R0], R9
 	CALL	___muldf3
 	MOV	R4, #49093
@@ -462,12 +444,12 @@ __ZN16__llvm_libc_c1664math4log2Ed:
 	MOV	R11, [R0+#22]
 	MOV	R7, [R0+#64]
 	MOV	[R0+#6], R7
-	MOV	R9, [R0+#66]
-	MOV	[R0+#4], R9
+	MOV	R6, [R0+#66]
+	MOV	[R0+#4], R6
 	MOV	R8, [R0+#68]
 	MOV	[R0+#2], R8
-	MOV	R6, [R0+#70]
-	MOV	[R0], R6
+	MOV	R9, [R0+#70]
+	MOV	[R0], R9
 	MOV	[R0+#14], R11
 	MOV	[R0+#12], R10
 	MOV	[R0+#10], R5
@@ -495,10 +477,9 @@ __ZN16__llvm_libc_c1664math4log2Ed:
 	MOV	R10, [R0+#20]
 	MOV	R11, [R0+#22]
 	MOV	[R0+#6], R7
-	MOV	[R0+#4], R9
+	MOV	[R0+#4], R6
 	MOV	[R0+#2], R8
-	MOV	R12, R6
-	MOV	[R0], R12
+	MOV	[R0], R9
 	MOV	[R0+#14], R11
 	MOV	[R0+#12], R10
 	MOV	[R0+#10], R5
@@ -560,327 +541,711 @@ __ZN16__llvm_libc_c1664math4log2Ed:
 	MOV	R5, [R0+#18]
 	MOV	R10, [R0+#20]
 	MOV	R11, [R0+#22]
-	MOV	R12, [R0+#48]
+	MOV	R12, [R0+#50]
 	MOV	[R0+#6], R12
-	MOV	R12, [R0+#58]
+	MOV	R12, [R0+#54]
 	MOV	[R0+#4], R12
-	MOV	R12, [R0+#60]
+	MOV	R12, [R0+#48]
 	MOV	[R0+#2], R12
-	MOV	R12, [R0+#62]
+	MOV	R12, [R0+#52]
 	MOV	[R0], R12
 	MOV	[R0+#14], R11
 	MOV	[R0+#12], R10
 	MOV	[R0+#10], R5
 	MOV	[R0+#8], R4
 	CALL	___adddf3
-	MOV	R4, #0
-	MOV	R5, #0
-	MOV	R10, [R0+#16]
-	MOV	[R0+#48], R10
-	MOV	R10, [R0+#18]
-	MOV	[R0+#46], R10
-	MOV	R10, [R0+#20]
-	MOV	[R0+#44], R10
+	MOV	R4, [R0+#18]
+	MOV	R5, [R0+#16]
 	MOV	R10, [R0+#22]
-	MOV	[R0+#42], R10
-	MOV	R10, #16800
-	MOV	[R0+#14], R10
+	MOV	R11, [R0+#20]
+	MOV	[R0+#280], R11
+	MOV	[R0+#282], R10
+	MOV	[R0+#276], R5
+	MOV	[R0+#278], R4
+	MOV	R13, #__ZN16__llvm_libc_c1664math13log2_internal6LOG2_EE
+	MOV	R12, R0
+	ADD	R12, #276
+	CALL	__ZN16__llvm_libc_c1666fputil10quick_multILj27EEENS_10NumberPairIdEERKS3_S5_
+	MOV	R4, [R0+#14]
+	MOV	[R0+#274], R4
+	MOV	R5, [R0+#12]
+	MOV	[R0+#272], R5
+	MOV	R10, [R0+#10]
+	MOV	[R0+#270], R10
+	MOV	R11, [R0+#8]
+	MOV	[R0+#268], R11
+	MOV	R12, [R0+#6]
+	MOV	[R0+#266], R12
+	MOV	R12, [R0+#4]
+	MOV	[R0+#264], R12
+	MOV	R12, [R0+#2]
+	MOV	[R0+#262], R12
+	MOV	R12, [R0]
+	MOV	[R0+#260], R12
+	MOV	[R0+#14], R4
 	MOV	[R0+#12], R5
-	MOV	R5, #512
-	MOV	[R0+#10], R5
-	MOV	[R0+#8], R4
-	MOV	R9, [R0+#78]
-	MOV	[R0+#6], R9
-	MOV	R7, [R0+#80]
-	MOV	[R0+#4], R7
-	MOV	R6, [R0+#82]
-	MOV	[R0+#2], R6
-	MOV	R8, [R0+#76]
-	MOV	[R0], R8
-	CALL	___muldf3
+	MOV	[R0+#10], R10
+	MOV	[R0+#8], R11
+	MOV	R4, [R0+#56]
+	MOV	[R0+#6], R4
+	MOV	R4, [R0+#58]
+	MOV	[R0+#4], R4
+	MOV	R4, [R0+#60]
+	MOV	[R0+#2], R4
+	MOV	R4, [R0+#62]
+	MOV	[R0], R4
+	CALL	__ZN16__llvm_libc_c1666fputil9exact_addILb1EdEENS_10NumberPairIT0_EES3_S3_
+	MOV	R6, [R0+#24]
+	MOV	R7, [R0+#26]
+	MOV	R9, [R0+#28]
+	MOV	R8, [R0+#30]
 	MOV	R4, [R0+#16]
 	MOV	R5, [R0+#18]
 	MOV	R10, [R0+#20]
 	MOV	R11, [R0+#22]
-	MOV	[R0+#6], R9
-	MOV	[R0+#4], R7
-	MOV	[R0+#2], R6
-	MOV	[R0], R8
-	MOV	[R0+#14], R11
-	MOV	R8, R11
-	MOV	[R0+#12], R10
-	MOV	R7, R10
-	MOV	[R0+#10], R5
-	MOV	R9, R5
-	MOV	R6, R4
-	MOV	[R0+#8], R6
-	CALL	___subdf3
-	MOV	R4, [R0+#16]
-	MOV	R5, [R0+#18]
-	MOV	R10, [R0+#20]
-	MOV	R11, [R0+#22]
-	MOV	[R0+#6], R8
-	MOV	[R0+#4], R7
-	MOV	[R0+#2], R9
-	MOV	[R0], R6
+	MOV	R12, [R0+#260]
+	MOV	R13, [R0+#262]
+	MOV	R14, [R0+#264]
+	MOV	R15, [R0+#266]
+	MOV	[R0+#6], R15
+	MOV	[R0+#4], R14
+	MOV	[R0+#2], R13
+	MOV	[R0], R12
 	MOV	[R0+#14], R11
 	MOV	[R0+#12], R10
 	MOV	[R0+#10], R5
 	MOV	[R0+#8], R4
 	CALL	___adddf3
 	MOV	R4, [R0+#16]
-	MOV	[R0+#64], R4
 	MOV	R5, [R0+#18]
-	MOV	[R0+#62], R5
 	MOV	R10, [R0+#20]
-	MOV	[R0+#60], R10
 	MOV	R11, [R0+#22]
-	MOV	[R0+#58], R11
-	MOV	R7, [R0+#78]
-	MOV	[R0+#6], R7
-	MOV	R6, [R0+#80]
-	MOV	[R0+#4], R6
-	MOV	R9, [R0+#82]
-	MOV	[R0+#2], R9
-	MOV	R8, [R0+#76]
-	MOV	[R0], R8
+	MOV	[R0+#14], R8
+	MOV	[R0+#12], R9
+	MOV	[R0+#10], R7
+	MOV	[R0+#8], R6
+	MOV	[R0+#6], R11
+	MOV	[R0+#4], R10
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALL	___adddf3
+	MOV	R4, [R0+#22]
+	MOV	R8, [R0+#20]
+	MOV	R13, [R0+#18]
+	MOV	R9, [R0+#16]
+?LBB1_26:
+	MOV	R12, [R0+#72]
+?LBB1_27:
+	MOV	[R12], R9
+	MOV	[R12+#2], R13
+	MOV	[R12+#4], R8
+	MOV	[R12+#6], R4
+	MOV	R4, R0
+	ADD	R4, #308
+	ADD	R0, #292
+	MOV	R6, [R0+]
+	MOV	R7, [R0+]
+	MOV	R8, [R0+]
+	MOV	R9, [R0+]
+	RET
+__ZN16__llvm_libc_c1666fputil9exact_addILb1EdEENS_10NumberPairIT0_EES3_S3_:
+; %bb.0:                                ; %entry
+	MOV	[-R0], R9
+	MOV	[-R0], R8
+	MOV	[-R0], R7
+	MOV	[-R0], R6
+	SUB	R0, #56
+	MOV	R6, [R0+#64]
+	MOV	R7, [R0+#66]
+	MOV	R8, [R0+#68]
+	MOV	R9, [R0+#70]
+	MOV	R4, [R0+#72]
+	MOV	[R0+#30], R4
+	MOV	R5, [R0+#74]
+	MOV	[R0+#28], R5
+	MOV	R10, [R0+#76]
+	MOV	[R0+#26], R10
+	MOV	R11, [R0+#78]
+	MOV	[R0+#24], R11
+	MOV	[R0+#14], R11
+	MOV	[R0+#12], R10
+	MOV	[R0+#10], R5
+	MOV	[R0+#8], R4
+	MOV	[R0+#6], R9
+	MOV	[R0+#4], R8
+	MOV	[R0+#2], R7
+	MOV	[R0], R6
+	CALL	___adddf3
+	MOV	R4, [R0+#16]
+	MOV	R5, [R0+#18]
+	MOV	R10, [R0+#20]
+	MOV	R11, [R0+#22]
+	MOV	[R0+#94], R11
+	MOV	[R0+#92], R10
+	MOV	[R0+#90], R5
+	MOV	[R0+#88], R4
+	MOV	[R0+#14], R9
+	MOV	[R0+#12], R8
+	MOV	[R0+#10], R7
+	MOV	[R0+#8], R6
+	MOV	[R0+#6], R11
+	MOV	[R0+#4], R10
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALL	___subdf3
+	MOV	R4, [R0+#16]
+	MOV	R5, [R0+#18]
+	MOV	R10, [R0+#20]
+	MOV	R11, [R0+#22]
+	MOV	R12, [R0+#24]
+	MOV	[R0+#6], R12
+	MOV	R12, [R0+#26]
+	MOV	[R0+#4], R12
+	MOV	R12, [R0+#28]
+	MOV	[R0+#2], R12
+	MOV	R12, [R0+#30]
+	MOV	[R0], R12
 	MOV	[R0+#14], R11
 	MOV	[R0+#12], R10
 	MOV	[R0+#10], R5
 	MOV	[R0+#8], R4
 	CALL	___subdf3
+	MOV	R4, [R0+#16]
+	MOV	R5, [R0+#18]
+	MOV	R10, [R0+#20]
+	MOV	R11, [R0+#22]
+	MOV	[R0+#86], R11
+	MOV	[R0+#84], R10
+	MOV	[R0+#82], R5
+	MOV	[R0+#80], R4
+	MOV	R4, R0
+	ADD	R4, #80
+	ADD	R0, #56
+	MOV	R6, [R0+]
+	MOV	R7, [R0+]
+	MOV	R8, [R0+]
+	MOV	R9, [R0+]
+	RET
+__ZN16__llvm_libc_c1666fputil10quick_multILj27EEENS_10NumberPairIdEERKS3_S5_:
+; %bb.0:                                ; %entry
+	MOV	[-R0], R9
+	MOV	[-R0], R8
+	MOV	[-R0], R7
+	MOV	[-R0], R6
+	SUB	R0, #68
+	MOV	R6, R13
+	MOV	R7, R12
+	MOV	R4, [R7+#8]
+	MOV	R5, [R7+#10]
+	MOV	R10, [R7+#12]
+	MOV	R11, [R7+#14]
+	MOV	R12, [R6+#8]
+	MOV	R13, [R6+#10]
+	MOV	R14, [R6+#12]
+	MOV	R15, [R6+#14]
+	MOV	[R0+#14], R15
+	MOV	[R0+#12], R14
+	MOV	[R0+#10], R13
+	MOV	[R0+#8], R12
+	MOV	[R0+#6], R11
+	MOV	[R0+#4], R10
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALL	__ZN16__llvm_libc_c1666fputil10exact_multIdLj27EEENS_10NumberPairIT_EES3_S3_
+	MOV	R4, [R0+#30]
+	MOV	[R0+#90], R4
+	MOV	R4, [R0+#28]
+	MOV	[R0+#88], R4
+	MOV	R4, [R0+#26]
+	MOV	[R0+#86], R4
+	MOV	R4, [R0+#24]
+	MOV	[R0+#84], R4
+	MOV	R4, [R0+#22]
+	MOV	[R0+#34], R4
+	MOV	[R0+#82], R4
+	MOV	R4, [R0+#20]
+	MOV	[R0+#32], R4
+	MOV	[R0+#80], R4
+	MOV	R8, [R0+#18]
+	MOV	[R0+#78], R8
+	MOV	R9, [R0+#16]
+	MOV	[R0+#76], R9
+	MOV	R4, [R7+#8]
+	MOV	R5, [R7+#10]
+	MOV	R10, [R7+#12]
+	MOV	R11, [R7+#14]
+	MOV	R12, [R6]
+	MOV	R13, [R6+#2]
+	MOV	R14, [R6+#4]
+	MOV	R15, [R6+#6]
+	MOV	[R0+#14], R15
+	MOV	[R0+#12], R14
+	MOV	[R0+#10], R13
+	MOV	[R0+#8], R12
+	MOV	[R0+#6], R11
+	MOV	[R0+#4], R10
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALL	___muldf3
+	MOV	R4, [R0+#34]
+	MOV	[R0+#14], R4
+	MOV	R4, [R0+#32]
+	MOV	[R0+#12], R4
+	MOV	[R0+#10], R8
+	MOV	[R0+#8], R9
+	MOV	R4, [R0+#22]
+	MOV	[R0+#6], R4
+	MOV	R4, [R0+#20]
+	MOV	[R0+#4], R4
+	MOV	R4, [R0+#18]
+	MOV	[R0+#2], R4
+	MOV	R4, [R0+#16]
+	MOV	[R0], R4
+	CALL	___adddf3
+	MOV	R4, [R0+#16]
+	MOV	[R0+#34], R4
+	MOV	R4, [R0+#18]
+	MOV	[R0+#32], R4
+	MOV	R8, [R0+#20]
+	MOV	R9, [R0+#22]
+	MOV	R4, [R7]
+	MOV	R5, [R7+#2]
+	MOV	R10, [R7+#4]
+	MOV	R11, [R7+#6]
+	MOV	R12, [R6+#8]
+	MOV	R13, [R6+#10]
+	MOV	R14, [R6+#12]
+	MOV	R15, [R6+#14]
+	MOV	[R0+#14], R15
+	MOV	[R0+#12], R14
+	MOV	[R0+#10], R13
+	MOV	[R0+#8], R12
+	MOV	[R0+#6], R11
+	MOV	[R0+#4], R10
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALL	___muldf3
+	MOV	R4, [R0+#22]
+	MOV	[R0+#6], R4
+	MOV	R4, [R0+#20]
+	MOV	[R0+#4], R4
+	MOV	R4, [R0+#18]
+	MOV	[R0+#2], R4
+	MOV	R4, [R0+#16]
+	MOV	[R0], R4
+	MOV	[R0+#14], R9
+	MOV	[R0+#12], R8
+	MOV	R4, [R0+#32]
+	MOV	[R0+#10], R4
+	MOV	R4, [R0+#34]
+	MOV	[R0+#8], R4
+	CALL	___adddf3
+	MOV	R4, [R0+#16]
+	MOV	R5, [R0+#18]
+	MOV	R10, [R0+#20]
+	MOV	R11, [R0+#22]
+	MOV	[R0+#82], R11
+	MOV	[R0+#80], R10
+	MOV	[R0+#78], R5
+	MOV	[R0+#76], R4
+	MOV	R4, R0
+	ADD	R4, #76
+	ADD	R0, #68
+	MOV	R6, [R0+]
+	MOV	R7, [R0+]
+	MOV	R8, [R0+]
+	MOV	R9, [R0+]
+	RET
+__ZN16__llvm_libc_c1666fputil10exact_multIdLj27EEENS_10NumberPairIT_EES3_S3_:
+; %bb.0:                                ; %entry
+	MOV	[-R0], R9
+	MOV	[-R0], R8
+	MOV	[-R0], R7
+	MOV	[-R0], R6
+	SUB	R0, #56
+	MOV	R4, [R0+#72]
+	MOV	[R0+#38], R4
+	MOV	R4, [R0+#74]
+	MOV	[R0+#36], R4
+	MOV	R4, [R0+#76]
+	MOV	[R0+#34], R4
+	MOV	R4, [R0+#78]
+	MOV	[R0+#32], R4
+	MOV	R7, [R0+#64]
+	MOV	R9, [R0+#66]
+	MOV	R8, [R0+#68]
+	MOV	R6, [R0+#70]
+	MOV	R4, #0
+	MOV	[R0+#86], R4
+	MOV	[R0+#84], R4
+	MOV	[R0+#82], R4
+	MOV	[R0+#80], R4
+	MOV	[R0+#94], R4
+	MOV	[R0+#92], R4
+	MOV	[R0+#90], R4
+	MOV	[R0+#88], R4
+	MOV	[R0+#6], R6
+	MOV	[R0+#4], R8
+	MOV	[R0+#2], R9
+	MOV	[R0], R7
+	CALL	__ZN16__llvm_libc_c1666fputil5splitIdLj27EEENS_10NumberPairIT_EES3_
+	MOV	R4, [R0+#22]
+	MOV	[R0+#54], R4
+	MOV	R4, [R0+#20]
+	MOV	[R0+#52], R4
+	MOV	R4, [R0+#18]
+	MOV	[R0+#50], R4
+	MOV	R4, [R0+#16]
+	MOV	[R0+#48], R4
+	MOV	R4, [R0+#14]
+	MOV	[R0+#46], R4
+	MOV	R4, [R0+#12]
+	MOV	[R0+#44], R4
+	MOV	R4, [R0+#10]
+	MOV	[R0+#42], R4
+	MOV	R4, [R0+#8]
+	MOV	[R0+#40], R4
+	MOV	R4, [R0+#32]
+	MOV	[R0+#14], R4
+	MOV	R4, [R0+#34]
+	MOV	[R0+#12], R4
+	MOV	R4, [R0+#36]
+	MOV	[R0+#10], R4
+	MOV	R4, [R0+#38]
+	MOV	[R0+#8], R4
+	MOV	[R0+#6], R6
+	MOV	[R0+#4], R8
+	MOV	[R0+#2], R9
+	MOV	[R0], R7
+	MOV	R12, R0
+	ADD	R12, #40
+	CALL	__ZN16__llvm_libc_c1666fputil10exact_multIdLj27EEENS_10NumberPairIT_EERKS4_S3_S3_
+	MOV	R4, [R0+#30]
+	MOV	[R0+#94], R4
+	MOV	R4, [R0+#28]
+	MOV	[R0+#92], R4
+	MOV	R4, [R0+#26]
+	MOV	[R0+#90], R4
+	MOV	R4, [R0+#24]
+	MOV	[R0+#88], R4
+	MOV	R4, [R0+#22]
+	MOV	[R0+#86], R4
+	MOV	R4, [R0+#20]
+	MOV	[R0+#84], R4
+	MOV	R4, [R0+#18]
+	MOV	[R0+#82], R4
+	MOV	R4, [R0+#16]
+	MOV	[R0+#80], R4
+	MOV	R4, R0
+	ADD	R4, #80
+	ADD	R0, #56
+	MOV	R6, [R0+]
+	MOV	R7, [R0+]
+	MOV	R8, [R0+]
+	MOV	R9, [R0+]
+	RET
+__ZN16__llvm_libc_c1666fputil5splitIdLj27EEENS_10NumberPairIT_EES3_:
+; %bb.0:                                ; %entry
+	MOV	[-R0], R9
+	MOV	[-R0], R8
+	MOV	[-R0], R7
+	MOV	[-R0], R6
+	SUB	R0, #64
+	MOV	R6, [R0+#72]
+	MOV	R7, [R0+#74]
+	MOV	R8, [R0+#76]
+	MOV	R9, [R0+#78]
+	MOV	R4, #16800
+	MOV	[R0+#14], R4
+	MOV	R4, #0
+	MOV	[R0+#12], R4
+	MOV	R5, #512
+	MOV	[R0+#10], R5
+	MOV	[R0+#8], R4
+	MOV	[R0+#6], R9
+	MOV	[R0+#28], R9
+	MOV	[R0+#4], R8
+	MOV	[R0+#30], R8
+	MOV	[R0+#2], R7
+	MOV	[R0+#24], R7
+	MOV	[R0], R6
+	MOV	[R0+#26], R6
+	CALL	___muldf3
+	MOV	R4, [R0+#16]
+	MOV	R5, [R0+#18]
+	MOV	R10, [R0+#20]
+	MOV	R11, [R0+#22]
+	MOV	[R0+#6], R9
+	MOV	[R0+#4], R8
+	MOV	[R0+#2], R7
+	MOV	[R0], R6
+	MOV	[R0+#14], R11
+	MOV	R7, R11
+	MOV	[R0+#12], R10
+	MOV	R6, R10
+	MOV	[R0+#10], R5
+	MOV	R9, R5
+	MOV	[R0+#8], R4
+	MOV	R8, R4
+	CALL	___subdf3
+	MOV	R4, [R0+#16]
+	MOV	R5, [R0+#18]
+	MOV	R10, [R0+#20]
+	MOV	R11, [R0+#22]
+	MOV	[R0+#6], R7
+	MOV	[R0+#4], R6
+	MOV	[R0+#2], R9
+	MOV	[R0], R8
+	MOV	[R0+#14], R11
+	MOV	[R0+#12], R10
+	MOV	[R0+#10], R5
+	MOV	[R0+#8], R4
+	CALL	___adddf3
+	MOV	R4, [R0+#16]
+	MOV	R5, [R0+#18]
+	MOV	R10, [R0+#20]
+	MOV	R11, [R0+#22]
+	MOV	[R0+#94], R11
+	MOV	[R0+#92], R10
+	MOV	[R0+#90], R5
+	MOV	[R0+#88], R4
+	MOV	R12, [R0+#28]
+	MOV	[R0+#6], R12
+	MOV	R12, [R0+#30]
+	MOV	[R0+#4], R12
+	MOV	R12, [R0+#24]
+	MOV	[R0+#2], R12
+	MOV	R12, [R0+#26]
+	MOV	[R0], R12
+	MOV	[R0+#14], R11
+	MOV	[R0+#12], R10
+	MOV	[R0+#10], R5
+	MOV	[R0+#8], R4
+	CALL	___subdf3
+	MOV	R4, [R0+#16]
+	MOV	R5, [R0+#18]
+	MOV	R10, [R0+#20]
+	MOV	R11, [R0+#22]
+	MOV	[R0+#86], R11
+	MOV	[R0+#84], R10
+	MOV	[R0+#82], R5
+	MOV	[R0+#80], R4
+	MOV	R4, R0
+	ADD	R4, #80
+	ADD	R0, #64
+	MOV	R6, [R0+]
+	MOV	R7, [R0+]
+	MOV	R8, [R0+]
+	MOV	R9, [R0+]
+	RET
+__ZN16__llvm_libc_c1666fputil10exact_multIdLj27EEENS_10NumberPairIT_EERKS4_S3_S3_:
+; %bb.0:                                ; %entry
+	MOV	[-R0], R9
+	MOV	[-R0], R8
+	MOV	[-R0], R7
+	MOV	[-R0], R6
+	SUB	R0, #138
+	MOV	R6, R12
+	MOV	R4, [R0+#146]
+	MOV	[R0+#32], R4
+	MOV	R4, [R0+#148]
+	MOV	[R0+#30], R4
+	MOV	R4, [R0+#150]
+	MOV	[R0+#28], R4
+	MOV	R4, [R0+#152]
+	MOV	[R0+#26], R4
+	MOV	R4, [R0+#154]
+	MOV	[R0+#24], R4
+	MOV	R9, [R0+#156]
+	MOV	R7, [R0+#158]
+	MOV	R8, [R0+#160]
+	MOV	[R0+#6], R8
+	MOV	[R0+#4], R7
+	MOV	[R0+#2], R9
+	MOV	[R0], R4
+	CALL	__ZN16__llvm_libc_c1666fputil5splitIdLj27EEENS_10NumberPairIT_EES3_
+	MOV	R4, [R0+#22]
+	MOV	[R0+#40], R4
+	MOV	[R0+#136], R4
+	MOV	R4, [R0+#20]
+	MOV	[R0+#38], R4
+	MOV	[R0+#134], R4
+	MOV	R4, [R0+#18]
+	MOV	[R0+#36], R4
+	MOV	[R0+#132], R4
+	MOV	R4, [R0+#16]
+	MOV	[R0+#34], R4
+	MOV	[R0+#130], R4
+	MOV	R4, [R0+#14]
+	MOV	[R0+#48], R4
+	MOV	[R0+#128], R4
+	MOV	R4, [R0+#12]
+	MOV	[R0+#46], R4
+	MOV	[R0+#126], R4
+	MOV	R4, [R0+#10]
+	MOV	[R0+#44], R4
+	MOV	[R0+#124], R4
+	MOV	R4, [R0+#8]
+	MOV	[R0+#42], R4
+	MOV	[R0+#122], R4
+	MOV	[R0+#14], R8
+	MOV	[R0+#12], R7
+	MOV	[R0+#10], R9
+	MOV	R4, [R0+#24]
+	MOV	[R0+#8], R4
+	MOV	R4, [R0+#26]
+	MOV	[R0+#6], R4
+	MOV	R4, [R0+#28]
+	MOV	[R0+#4], R4
+	MOV	R4, [R0+#30]
+	MOV	[R0+#2], R4
+	MOV	R4, [R0+#32]
+	MOV	[R0], R4
+	CALL	___muldf3
+	MOV	R4, [R0+#16]
+	MOV	[R0+#24], R4
+	MOV	R8, [R0+#18]
+	MOV	R9, [R0+#20]
+	MOV	R7, [R0+#22]
+	MOV	[R0+#176], R7
+	MOV	[R0+#174], R9
+	MOV	[R0+#172], R8
+	MOV	[R0+#170], R4
+	MOV	R5, [R6+#8]
+	MOV	[R0+#32], R5
+	MOV	R10, [R6+#10]
+	MOV	[R0+#30], R10
+	MOV	R11, [R6+#12]
+	MOV	[R0+#28], R11
+	MOV	R12, [R6+#14]
+	MOV	[R0+#26], R12
+	MOV	R4, [R0+#40]
+	MOV	[R0+#14], R4
+	MOV	R4, [R0+#38]
+	MOV	[R0+#12], R4
+	MOV	R4, [R0+#36]
+	MOV	[R0+#10], R4
+	MOV	R4, [R0+#34]
+	MOV	[R0+#8], R4
+	MOV	[R0+#6], R12
+	MOV	[R0+#4], R11
+	MOV	[R0+#2], R10
+	MOV	[R0], R5
+	CALL	___muldf3
+	MOV	[R0+#14], R7
+	MOV	[R0+#12], R9
+	MOV	[R0+#10], R8
+	MOV	R4, [R0+#24]
+	MOV	[R0+#8], R4
+	MOV	R4, [R0+#22]
+	MOV	[R0+#6], R4
+	MOV	R4, [R0+#20]
+	MOV	[R0+#4], R4
+	MOV	R4, [R0+#18]
+	MOV	[R0+#2], R4
+	MOV	R4, [R0+#16]
+	MOV	[R0], R4
+	CALL	___subdf3
+	MOV	R4, [R0+#16]
+	MOV	[R0+#24], R4
+	MOV	R8, [R0+#18]
+	MOV	R9, [R0+#20]
+	MOV	R7, [R0+#22]
+	MOV	R4, [R0+#48]
+	MOV	[R0+#14], R4
+	MOV	R4, [R0+#46]
+	MOV	[R0+#12], R4
+	MOV	R4, [R0+#44]
+	MOV	[R0+#10], R4
+	MOV	R4, [R0+#42]
+	MOV	[R0+#8], R4
+	MOV	R4, [R0+#26]
+	MOV	[R0+#6], R4
+	MOV	R4, [R0+#28]
+	MOV	[R0+#4], R4
+	MOV	R4, [R0+#30]
+	MOV	[R0+#2], R4
+	MOV	R4, [R0+#32]
+	MOV	[R0], R4
+	CALL	___muldf3
+	MOV	R4, [R0+#22]
+	MOV	[R0+#6], R4
+	MOV	R4, [R0+#20]
+	MOV	[R0+#4], R4
+	MOV	R4, [R0+#18]
+	MOV	[R0+#2], R4
+	MOV	R4, [R0+#16]
+	MOV	[R0], R4
+	MOV	[R0+#14], R7
+	MOV	[R0+#12], R9
+	MOV	[R0+#10], R8
+	MOV	R4, [R0+#24]
+	MOV	[R0+#8], R4
+	CALL	___adddf3
+	MOV	R4, [R0+#16]
+	MOV	[R0+#32], R4
+	MOV	R4, [R0+#18]
+	MOV	[R0+#28], R4
+	MOV	R4, [R0+#20]
+	MOV	[R0+#26], R4
+	MOV	R4, [R0+#22]
+	MOV	[R0+#24], R4
+	MOV	R5, [R6]
+	MOV	[R0+#30], R5
+	MOV	R7, [R6+#2]
+	MOV	R9, [R6+#4]
+	MOV	R8, [R6+#6]
+	MOV	R4, [R0+#40]
+	MOV	[R0+#14], R4
+	MOV	R4, [R0+#38]
+	MOV	[R0+#12], R4
+	MOV	R4, [R0+#36]
+	MOV	[R0+#10], R4
+	MOV	R4, [R0+#34]
+	MOV	[R0+#8], R4
+	MOV	[R0+#6], R8
+	MOV	[R0+#4], R9
+	MOV	[R0+#2], R7
+	MOV	[R0], R5
+	CALL	___muldf3
+	MOV	R4, [R0+#22]
+	MOV	[R0+#6], R4
+	MOV	R4, [R0+#20]
+	MOV	[R0+#4], R4
+	MOV	R4, [R0+#18]
+	MOV	[R0+#2], R4
+	MOV	R4, [R0+#16]
+	MOV	[R0], R4
+	MOV	R4, [R0+#24]
+	MOV	[R0+#14], R4
+	MOV	R4, [R0+#26]
+	MOV	[R0+#12], R4
+	MOV	R4, [R0+#28]
+	MOV	[R0+#10], R4
+	MOV	R4, [R0+#32]
+	MOV	[R0+#8], R4
+	CALL	___adddf3
 	MOV	R4, [R0+#16]
 	MOV	[R0+#40], R4
 	MOV	R4, [R0+#18]
 	MOV	[R0+#38], R4
 	MOV	R4, [R0+#20]
 	MOV	[R0+#36], R4
-	MOV	R4, [R0+#22]
-	MOV	[R0+#34], R4
-	MOV	R4, #16375
-	MOV	[R0+#14], R4
-	MOV	R4, #5447
-	MOV	[R0+#12], R4
-	MOV	R4, #25899
-	MOV	[R0+#10], R4
-	MOV	R4, #33534
-	MOV	[R0+#8], R4
-	MOV	[R0+#6], R7
-	MOV	[R0+#4], R6
-	MOV	[R0+#2], R9
-	MOV	[R0], R8
-	CALL	___muldf3
-	MOV	R4, #5447
-	MOV	R5, #16375
-	MOV	R10, #0
-	MOV	R6, [R0+#16]
-	MOV	[R0+#74], R6
-	MOV	R7, [R0+#18]
-	MOV	[R0+#70], R7
-	MOV	R9, [R0+#20]
-	MOV	[R0+#68], R9
-	MOV	R8, [R0+#22]
-	MOV	[R0+#66], R8
-	MOV	[R0+#14], R5
-	MOV	[R0+#12], R4
-	MOV	R4, #26624
-	MOV	[R0+#10], R4
-	MOV	[R0+#8], R10
-	MOV	R4, [R0+#58]
-	MOV	[R0+#6], R4
-	MOV	R4, [R0+#60]
-	MOV	[R0+#4], R4
-	MOV	R4, [R0+#62]
-	MOV	[R0+#2], R4
-	MOV	R4, [R0+#64]
-	MOV	[R0], R4
-	CALL	___muldf3
-	MOV	[R0+#14], R8
-	MOV	[R0+#12], R9
-	MOV	[R0+#10], R7
-	MOV	[R0+#8], R6
-	MOV	R4, [R0+#22]
-	MOV	[R0+#6], R4
-	MOV	R4, [R0+#20]
-	MOV	[R0+#4], R4
-	MOV	R4, [R0+#18]
-	MOV	[R0+#2], R4
-	MOV	R4, [R0+#16]
-	MOV	[R0], R4
-	CALL	___subdf3
-	MOV	R4, #0
-	MOV	R9, [R0+#16]
-	MOV	R7, [R0+#18]
-	MOV	R8, [R0+#20]
 	MOV	R6, [R0+#22]
-	MOV	R5, #48710
-	MOV	[R0+#14], R5
-	MOV	R5, #41960
-	MOV	[R0+#12], R5
-	MOV	R5, #4096
-	MOV	[R0+#10], R5
-	MOV	[R0+#8], R4
-	MOV	R4, [R0+#58]
-	MOV	[R0+#6], R4
-	MOV	R4, [R0+#60]
-	MOV	[R0+#4], R4
-	MOV	R4, [R0+#62]
-	MOV	[R0+#2], R4
-	MOV	R4, [R0+#64]
-	MOV	[R0], R4
-	CALL	___muldf3
-	MOV	R4, [R0+#22]
-	MOV	[R0+#6], R4
-	MOV	R4, [R0+#20]
-	MOV	[R0+#4], R4
-	MOV	R4, [R0+#18]
-	MOV	[R0+#2], R4
-	MOV	R4, [R0+#16]
-	MOV	[R0], R4
-	MOV	[R0+#14], R6
-	MOV	[R0+#12], R8
-	MOV	[R0+#10], R7
-	MOV	[R0+#8], R9
-	CALL	___adddf3
-	MOV	R4, #26624
-	MOV	R5, #5447
-	MOV	R10, #16375
-	MOV	R11, #0
-	MOV	R12, [R0+#16]
-	MOV	[R0+#64], R12
-	MOV	R12, [R0+#18]
-	MOV	[R0+#62], R12
-	MOV	R12, [R0+#20]
-	MOV	[R0+#60], R12
-	MOV	R12, [R0+#22]
-	MOV	[R0+#58], R12
-	MOV	[R0+#14], R10
-	MOV	[R0+#12], R5
-	MOV	[R0+#10], R4
-	MOV	[R0+#8], R11
-	MOV	R8, [R0+#34]
-	MOV	[R0+#6], R8
-	MOV	R9, [R0+#36]
-	MOV	[R0+#4], R9
-	MOV	R7, [R0+#38]
-	MOV	[R0+#2], R7
-	MOV	R6, [R0+#40]
-	MOV	[R0], R6
-	CALL	___muldf3
-	MOV	R4, [R0+#22]
-	MOV	[R0+#6], R4
-	MOV	R4, [R0+#20]
-	MOV	[R0+#4], R4
-	MOV	R4, [R0+#18]
-	MOV	[R0+#2], R4
-	MOV	R4, [R0+#16]
-	MOV	[R0], R4
-	MOV	R4, [R0+#58]
-	MOV	[R0+#14], R4
-	MOV	R4, [R0+#60]
-	MOV	[R0+#12], R4
-	MOV	R4, [R0+#62]
-	MOV	[R0+#10], R4
-	MOV	R4, [R0+#64]
-	MOV	[R0+#8], R4
-	CALL	___adddf3
-	MOV	R4, #4096
-	MOV	R5, #41960
-	MOV	R10, #48710
-	MOV	R11, #0
-	MOV	R12, [R0+#16]
-	MOV	[R0+#64], R12
-	MOV	R12, [R0+#18]
-	MOV	[R0+#62], R12
-	MOV	R12, [R0+#20]
-	MOV	[R0+#60], R12
-	MOV	R12, [R0+#22]
-	MOV	[R0+#58], R12
-	MOV	[R0+#14], R10
-	MOV	[R0+#12], R5
-	MOV	[R0+#10], R4
-	MOV	[R0+#8], R11
-	MOV	[R0+#6], R8
-	MOV	[R0+#4], R9
-	MOV	[R0+#2], R7
-	MOV	[R0], R6
-	CALL	___muldf3
-	MOV	R4, [R0+#22]
-	MOV	[R0+#6], R4
-	MOV	R4, [R0+#20]
-	MOV	[R0+#4], R4
-	MOV	R4, [R0+#18]
-	MOV	[R0+#2], R4
-	MOV	R4, [R0+#16]
-	MOV	[R0], R4
-	MOV	R4, [R0+#58]
-	MOV	[R0+#14], R4
-	MOV	R4, [R0+#60]
-	MOV	[R0+#12], R4
-	MOV	R4, [R0+#62]
-	MOV	[R0+#10], R4
-	MOV	R4, [R0+#64]
-	MOV	[R0+#8], R4
-	CALL	___adddf3
-	MOV	R6, [R0+#16]
-	MOV	R7, [R0+#18]
-	MOV	R9, [R0+#20]
-	MOV	R8, [R0+#22]
-	MOV	R4, #15479
-	MOV	[R0+#14], R4
-	MOV	R4, #30672
-	MOV	[R0+#12], R4
-	MOV	R4, #65498
-	MOV	[R0+#10], R4
-	MOV	R4, #3364
-	MOV	[R0+#8], R4
-	MOV	R4, [R0+#78]
-	MOV	[R0+#6], R4
-	MOV	R4, [R0+#80]
-	MOV	[R0+#4], R4
-	MOV	R4, [R0+#82]
-	MOV	[R0+#2], R4
-	MOV	R4, [R0+#76]
-	MOV	[R0], R4
-	CALL	___muldf3
-	MOV	R4, [R0+#22]
-	MOV	[R0+#6], R4
-	MOV	R4, [R0+#20]
-	MOV	[R0+#4], R4
-	MOV	R4, [R0+#18]
-	MOV	[R0+#2], R4
-	MOV	R4, [R0+#16]
-	MOV	[R0], R4
-	MOV	[R0+#14], R8
-	MOV	[R0+#12], R9
-	MOV	[R0+#10], R7
-	MOV	[R0+#8], R6
-	CALL	___adddf3
-	MOV	R4, #33534
-	MOV	R5, #25899
-	MOV	R10, #5447
-	MOV	R11, #16375
-	MOV	R6, [R0+#16]
-	MOV	R7, [R0+#18]
-	MOV	R9, [R0+#20]
-	MOV	R8, [R0+#22]
-	MOV	[R0+#14], R11
-	MOV	[R0+#12], R10
-	MOV	[R0+#10], R5
-	MOV	[R0+#8], R4
-	MOV	R4, [R0+#42]
-	MOV	[R0+#6], R4
-	MOV	R4, [R0+#44]
-	MOV	[R0+#4], R4
-	MOV	R4, [R0+#46]
-	MOV	[R0+#2], R4
 	MOV	R4, [R0+#48]
+	MOV	[R0+#14], R4
+	MOV	R4, [R0+#46]
+	MOV	[R0+#12], R4
+	MOV	R4, [R0+#44]
+	MOV	[R0+#10], R4
+	MOV	R4, [R0+#42]
+	MOV	[R0+#8], R4
+	MOV	[R0+#6], R8
+	MOV	[R0+#4], R9
+	MOV	[R0+#2], R7
+	MOV	R4, [R0+#30]
 	MOV	[R0], R4
 	CALL	___muldf3
-	MOV	[R0+#14], R8
-	MOV	[R0+#12], R9
-	MOV	[R0+#10], R7
-	MOV	[R0+#8], R6
 	MOV	R4, [R0+#22]
 	MOV	[R0+#6], R4
 	MOV	R4, [R0+#20]
@@ -889,110 +1254,25 @@ __ZN16__llvm_libc_c1664math4log2Ed:
 	MOV	[R0+#2], R4
 	MOV	R4, [R0+#16]
 	MOV	[R0], R4
-	CALL	___adddf3
-	MOV	R4, [R0+#16]
-	MOV	[R0+#82], R4
-	MOV	R4, [R0+#18]
-	MOV	[R0+#80], R4
-	MOV	R4, [R0+#20]
-	MOV	[R0+#78], R4
-	MOV	R4, [R0+#22]
-	MOV	[R0+#76], R4
-	MOV	R6, [R0+#50]
 	MOV	[R0+#14], R6
-	MOV	R9, [R0+#52]
-	MOV	[R0+#12], R9
-	MOV	R7, [R0+#54]
-	MOV	[R0+#10], R7
-	MOV	R8, [R0+#56]
-	MOV	[R0+#8], R8
-	MOV	R4, [R0+#66]
-	MOV	[R0+#6], R4
-	MOV	R4, [R0+#68]
-	MOV	[R0+#4], R4
-	MOV	R4, [R0+#70]
-	MOV	[R0+#2], R4
-	MOV	R4, [R0+#74]
-	MOV	[R0], R4
-	CALL	___adddf3
-	MOV	R4, [R0+#16]
-	MOV	R5, [R0+#18]
-	MOV	R10, [R0+#20]
-	MOV	R11, [R0+#22]
-	MOV	[R0+#14], R6
-	MOV	[R0+#12], R9
-	MOV	[R0+#10], R7
-	MOV	[R0+#8], R8
-	MOV	[R0+#6], R11
-	MOV	R7, R11
-	MOV	[R0+#4], R10
-	MOV	R6, R10
-	MOV	[R0+#2], R5
-	MOV	R8, R5
-	MOV	[R0], R4
-	MOV	R9, R4
-	CALL	___subdf3
-	MOV	R4, [R0+#16]
-	MOV	R5, [R0+#18]
-	MOV	R10, [R0+#20]
-	MOV	R11, [R0+#22]
-	MOV	R12, [R0+#66]
-	MOV	[R0+#6], R12
-	MOV	R12, [R0+#68]
-	MOV	[R0+#4], R12
-	MOV	R12, [R0+#70]
-	MOV	[R0+#2], R12
-	MOV	R12, [R0+#74]
-	MOV	[R0], R12
-	MOV	[R0+#14], R11
-	MOV	[R0+#12], R10
-	MOV	[R0+#10], R5
-	MOV	[R0+#8], R4
-	CALL	___subdf3
-	MOV	R4, [R0+#16]
-	MOV	R5, [R0+#18]
-	MOV	R10, [R0+#20]
-	MOV	R11, [R0+#22]
-	MOV	[R0+#6], R11
-	MOV	[R0+#4], R10
-	MOV	[R0+#2], R5
-	MOV	[R0], R4
-	MOV	R4, [R0+#76]
-	MOV	[R0+#14], R4
-	MOV	R4, [R0+#78]
+	MOV	R4, [R0+#36]
 	MOV	[R0+#12], R4
-	MOV	R4, [R0+#80]
+	MOV	R4, [R0+#38]
 	MOV	[R0+#10], R4
-	MOV	R4, [R0+#82]
+	MOV	R4, [R0+#40]
 	MOV	[R0+#8], R4
 	CALL	___adddf3
-	MOV	R4, [R0+#16]
-	MOV	R5, [R0+#18]
-	MOV	R10, [R0+#20]
-	MOV	R11, [R0+#22]
-	MOV	[R0+#6], R7
-	MOV	[R0+#4], R6
-	MOV	[R0+#2], R8
-	MOV	[R0], R9
-	MOV	[R0+#14], R11
-	MOV	[R0+#12], R10
-	MOV	[R0+#10], R5
-	MOV	[R0+#8], R4
-	CALL	___adddf3
-	MOV	R4, [R0+#22]
-	MOV	R9, [R0+#20]
-	MOV	R13, [R0+#18]
-	MOV	R8, [R0+#16]
-?LBB1_26:
-	MOV	R12, [R0+#72]
-?LBB1_27:
-	MOV	[R12], R8
-	MOV	[R12+#2], R13
-	MOV	[R12+#4], R9
-	MOV	[R12+#6], R4
+	MOV	R4, [R0+#18]
+	MOV	R5, [R0+#16]
+	MOV	R10, [R0+#22]
+	MOV	R11, [R0+#20]
+	MOV	[R0+#166], R11
+	MOV	[R0+#168], R10
+	MOV	[R0+#162], R5
+	MOV	[R0+#164], R4
 	MOV	R4, R0
-	ADD	R4, #452
-	ADD	R0, #436
+	ADD	R4, #162
+	ADD	R0, #138
 	MOV	R6, [R0+]
 	MOV	R7, [R0+]
 	MOV	R8, [R0+]
@@ -3042,6 +3322,17 @@ __ZN16__llvm_libc_c1664math13log2_internal6LOG_R1E:
 	DW	61058
 	DW	16357
 	DB	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+
+	EVEN
+__ZN16__llvm_libc_c1664math13log2_internal6LOG2_EE:
+	DW	3364
+	DW	65498
+	DW	30672
+	DW	15479
+	DW	33534
+	DW	25899
+	DW	5447
+	DW	16375
 
 	EXTRN	___nedf2 : NEAR
 	EXTRN	_errno : WORD

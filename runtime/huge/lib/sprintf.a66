@@ -151,161 +151,73 @@ _put?F	ENDP
 _vsprintf:
 _vsprintf?F	PROC	FAR
 ; %bb.0:                                ; %entry
-	SUB	R0, #16
-	MOV	R10, [R0+#16]
-	MOV	R11, [R0+#18]
-	MOV	R4, R0
-	ADD	R4, #8
-	MOV	R1, R4
-	AND	R1, #16382
-	SHR	R4, #13
-	AND	R4, #6
-	MOV	R4, [R4+#65024]
-	MOV	R5, R4
-	SHL	R5, #14
-	OR	R5, R1
-	SHR	R4, #2
-	MOV	[R0+#10], R13
-	MOV	[R0+#8], R12
-	MOV	R12, #65535
-	MOV	[R0+#14], R12
-	MOV	R12, #65534
-	MOV	[R0+#12], R12
-	MOV	[R0+#6], R11
-	MOV	[R0+#4], R10
+	SUB	R0, #8
+	MOV	R4, [R0+#8]
+	MOV	R5, [R0+#10]
+	MOV	[R0+#6], R5
+	MOV	[R0+#4], R4
 	MOV	[R0+#2], R15
 	MOV	[R0], R14
-	MOV	R12, #SOF _put
-	MOV	R13, #SEG _put
-	MOV	R14, R5
-	MOV	R15, R4
-	CALLS	SEG ___c166_format, SOF ___c166_format
-	MOV	R5, [R0+#10]
-	MOV	R10, [R0+#8]
-	MOV	R1, #0
-	EXTS	R5, #1
-	MOVB	[R10], RL1
-	ADD	R0, #16
+	MOV	R14, #65535
+	MOV	R15, R14
+	CALLS	SEG _vsnprintf, SOF _vsnprintf
+	ADD	R0, #8
 	RETS
 _vsprintf?F	ENDP
 	PUBLIC	_snprintf
 _snprintf:
 _snprintf?F	PROC	FAR
 ; %bb.0:                                ; %entry
-	MOV	[-R0], R6
-	SUB	R0, #20
-	MOV	R10, [R0+#22]
-	MOV	R11, [R0+#24]
-	MOV	R4, R0
-	ADD	R4, #26
-	MOV	R5, R4
-	SHR	R5, #13
-	AND	R5, #6
-	MOV	R1, [R5+#65024]
-	MOV	R2, R1
-	SHR	R2, #2
-	MOV	[R0+#10], R2
-	AND	R4, #16382
-	SHL	R1, #14
-	OR	R1, R4
-	MOV	[R0+#8], R1
-	MOV	R4, R0
-	ADD	R4, #12
-	MOV	R3, R4
-	AND	R3, #16382
-	SHR	R4, #13
-	AND	R4, #6
-	MOV	R4, [R4+#65024]
-	MOV	R5, R4
-	SHL	R5, #14
-	OR	R5, R3
-	SHR	R4, #2
-	MOV	[R0+#14], R13
-	MOV	[R0+#12], R12
-	MOV	R6, R14
-	OR	R6, R15
-	MOV	R3, #0
-	MOV	R12, #1
-	SUB	R14, R12
-	SUBC	R15, R3
-	JMP	cc_NC, ?Ltmp1
-	MOV	R14, #0
-	MOV	R15, #0
-?Ltmp1:
-	MOV	[R0+#18], R15
-	MOV	[R0+#16], R14
-	MOV	[R0+#6], R2
-	MOV	[R0+#4], R1
-	MOV	[R0+#2], R11
-	MOV	[R0], R10
-	MOV	R12, #SOF _put
-	MOV	R13, #SEG _put
-	MOV	R14, R5
-	MOV	R15, R4
-	CALLS	SEG ___c166_format, SOF ___c166_format
-	CMP	R6, #0
-	JMP	cc_EQ, ?LBB3_2
-; %bb.1:                                ; %if.then.i
-	MOV	R5, #0
-	MOV	R10, [R0+#14]
-	MOV	R11, [R0+#12]
-	EXTS	R10, #1
-	MOVB	[R11], RL5
-?LBB3_2:
-	ADD	R0, #20
-	MOV	R6, [R0+]
+	SUB	R0, #12
+	MOV	R4, [R0+#12]
+	MOV	R5, [R0+#14]
+	MOV	R10, R0
+	ADD	R10, #16
+	MOV	R11, R10
+	SHR	R11, #13
+	AND	R11, #6
+	MOV	R11, [R11+#65024]
+	MOV	R1, R11
+	SHR	R1, #2
+	MOV	[R0+#10], R1
+	AND	R10, #16382
+	SHL	R11, #14
+	OR	R11, R10
+	MOV	[R0+#8], R11
+	MOV	[R0+#6], R1
+	MOV	[R0+#4], R11
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALLS	SEG _vsnprintf, SOF _vsnprintf
+	ADD	R0, #12
 	RETS
 _snprintf?F	ENDP
 	PUBLIC	_sprintf
 _sprintf:
 _sprintf?F	PROC	FAR
 ; %bb.0:                                ; %entry
-	SUB	R0, #20
+	SUB	R0, #12
 	MOV	R4, R0
-	ADD	R4, #20
+	ADD	R4, #12
 	MOV	R5, R4
 	SHR	R5, #13
 	AND	R5, #6
-	MOV	R10, [R5+#65024]
-	MOV	R11, R10
-	SHR	R11, #2
-	MOV	[R0+#10], R11
+	MOV	R5, [R5+#65024]
+	MOV	R10, R5
+	SHR	R10, #2
+	MOV	[R0+#10], R10
 	AND	R4, #16382
-	SHL	R10, #14
-	OR	R10, R4
-	MOV	[R0+#8], R10
-	MOV	R4, R0
-	ADD	R4, #12
-	MOV	R1, R4
-	AND	R1, #16382
-	SHR	R4, #13
-	AND	R4, #6
-	MOV	R4, [R4+#65024]
-	MOV	R5, R4
 	SHL	R5, #14
-	OR	R5, R1
-	SHR	R4, #2
-	MOV	[R0+#14], R13
-	MOV	[R0+#12], R12
-	MOV	R12, #65535
-	MOV	[R0+#18], R12
-	MOV	R12, #65534
-	MOV	[R0+#16], R12
-	MOV	[R0+#6], R11
-	MOV	[R0+#4], R10
+	OR	R5, R4
+	MOV	[R0+#8], R5
+	MOV	[R0+#6], R10
+	MOV	[R0+#4], R5
 	MOV	[R0+#2], R15
 	MOV	[R0], R14
-	MOV	R12, #SOF _put
-	MOV	R13, #SEG _put
-	MOV	R14, R5
-	MOV	R15, R4
-	CALLS	SEG ___c166_format, SOF ___c166_format
-	MOV	R5, [R0+#14]
-	MOV	R10, [R0+#12]
-	MOV	R1, #0
-	EXTS	R5, #1
-	MOVB	[R10], RL1
-	ADD	R0, #20
+	MOV	R14, #65535
+	MOV	R15, R14
+	CALLS	SEG _vsnprintf, SOF _vsnprintf
+	ADD	R0, #12
 	RETS
 _sprintf?F	ENDP
 	EXTRN	___c166_format : FAR

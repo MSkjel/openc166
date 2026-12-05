@@ -24,7 +24,7 @@ _strncpy?F	PROC	FAR
 	ADD	R5, #1
 	SUB	R14, #1
 	JMP	cc_NE, ?LBB0_2
-	JMP	cc_UC, ?LBB0_6
+	RETS
 ?LBB0_4:
 	MOV	R1, #0
 	MOV	R10, R1

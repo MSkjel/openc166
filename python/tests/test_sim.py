@@ -296,6 +296,123 @@ class SimulatorTest(unittest.TestCase):
         s.write(0x0000, bytes.fromhex("e6f43412"))  # MOV R4, #1234H
         s.step()
         self.assertEqual(s.r[4], 0x1234)
+        # and after a snapshot is loaded, as the snapshot has it
+        s.pc = 0
+        s.step()
+        s.load(snap)
+        s.pc = 0
+        s.r[4] = 0
+        s.step()
+        self.assertNotEqual(s.r[4], 0x1234)
+        # a small write or a load costs about what it copies: dropping the
+        # decode cache is not a pass over it (it was about 0.4 ms each)
+        t = time.perf_counter()
+        for _ in range(2000):
+            s.write(0xFC60, b"\0\0")
+            s.load(snap)
+        self.assertLess(time.perf_counter() - t, 0.4)
+
+    def test_writes_keep_other_code_decoded(self):
+        s = self.s
+        s.pc = 0
+        s.step()
+        # a write that only overlaps the second word of the cached 4-byte
+        # instruction at 0 still drops it
+        s.pc = 0
+        s.write(0x0000, bytes.fromhex("e6f40000"))  # MOV R4, #0
+        s.step()
+        s.pc = 0
+        s.write(0x0002, b"\x78\x56")
+        s.step()
+        self.assertEqual(s.r[4], 0x5678)
+        # a data write elsewhere leaves it cached and correct
+        s.pc = 0
+        s.write(0xF600, bytes(0x100))
+        s.write(0x8000, bytes(0x10))
+        s.step()
+        self.assertEqual(s.r[4], 0x5678)
+
+    def test_block_access_matches_bytes(self):
+        # reads and writes of blocks resolve the device once per run; they
+        # must see what byte accesses see, across every region's edges
+        import random
+        rng = random.Random(1)
+        for board in ("5wy19", "c167cs"):
+            s = sim.Simulator(bytes(rng.getrandbits(8) for _ in range(0x2000)), board=board)
+            try:
+                s.cont(20)
+                for lo in (0x0000, 0x7F00, 0xBF00, 0xDF00, 0xE700, 0xEF00, 0xF100, 0xF5F0, 0xFDF0, 0xFFF0,
+                           0x8000, 0x9FFC0, 0x1FF00, 0xFFFF00):
+                    n = 0x300
+                    block = s.read(lo, n)
+                    self.assertEqual(block, bytes(s.read(lo + i, 1)[0] for i in range(n)), hex(lo))
+                    data = bytes(rng.getrandbits(8) for _ in range(n))
+                    t = sim.Simulator(bytes(0x2000), board=board)
+                    t.load(s.save())
+                    s.write(lo, data)
+                    for i in range(n):
+                        t.write(lo + i, data[i:i + 1])
+                    self.assertEqual(s.read(lo - 0x10, n + 0x20), t.read(lo - 0x10, n + 0x20), hex(lo))
+                    t.close()
+            finally:
+                s.close()
+
+    def test_registers_in_one_call(self):
+        s = self.s
+        s.cont(30)
+        self.assertEqual(s.r.all(), [s.r[i] for i in range(16)])
+        self.assertEqual(list(s.r), s.r.all())
+        self.assertEqual(s.sfr.many(["CP", "PSW", 0xFE10]), [s.sfr["CP"], s.sfr["PSW"], s.sfr[0xFE10]])
+        self.assertEqual(s.sfr.many([]), [])
+        self.assertEqual(s.read(0xFC00, 0), b"")
+        s.write(0xFC60, b"")
+
+    def test_timer_from_the_debugger(self):
+        # T01CON set from the debugger starts and stops T0/T1 as a CPU write
+        # does, and sfr["T1"] / read(0FE52H) show the count an instruction
+        # reads (opengk-custom-firmware compiler issue 40).
+        s = self.s
+        s.cont(10)
+        s.sfr["T01CON"] = 0x4000          # T1R: T1 runs, prescaler 8
+        s.cont(400)
+        t = s.sfr["T1"]
+        self.assertGreater(t, 0)
+        self.assertEqual(s.read16(0xFE52), t)
+        s.sfr["T01CON"] = 0               # stopped
+        held = s.sfr["T1"]
+        s.cont(400)
+        self.assertEqual(s.sfr["T1"], held)
+        pc = s.pc
+        s.write(0xF600, bytes.fromhex("F2F052FE"))  # MOV R0, T1
+        s.pc = 0xF600
+        s.step()
+        self.assertEqual(s.r[0], held)
+        s.pc = pc
+        s.sfr["T1"] = 0x1234              # a count written is held
+        self.assertEqual(s.sfr["T1"], 0x1234)
+
+    def test_gpt2_timer_from_the_debugger(self):
+        # The same for GPT2: sfr["T6"] is the count MOV R0, T6 reads, and
+        # T6CON set from the debugger starts and stops T6.
+        s = self.s
+        s.cont(10)
+        s.sfr["T6CON"] = 0x0040           # T6R: T6 counts up, fCPU / 4
+        s.cont(400)
+        t = s.sfr["T6"]
+        self.assertGreater(t, 0)
+        self.assertEqual(s.read16(0xFE48), t)
+        s.sfr["T6CON"] = 0                # stopped
+        held = s.sfr["T6"]
+        s.cont(400)
+        self.assertEqual(s.sfr["T6"], held)
+        pc = s.pc
+        s.write(0xF600, bytes.fromhex("F2F048FE"))  # MOV R0, T6
+        s.pc = 0xF600
+        s.step()
+        self.assertEqual(s.r[0], held)
+        s.pc = pc
+        s.sfr["T6"] = 0x1234              # a count written is held
+        self.assertEqual(s.sfr["T6"], 0x1234)
 
     def test_python_device(self):
         s = self.s
@@ -308,6 +425,42 @@ class SimulatorTest(unittest.TestCase):
         s.cont(1000)
         s.step()
         self.assertEqual(s.r[5], 0xA55A)
+
+    def test_python_device_without_peek(self):
+        # Debugger accesses must not reach read/write (they may have side
+        # effects): reads give 0FFH, writes are dropped.
+        s = self.s
+        calls = []
+        s.attach(1, read=lambda a: calls.append(("r", a)) or 0x5A,
+                 write=lambda a, v: calls.append(("w", a, v)), name="fifo")
+        s.sfr["ADDRSEL1"] = 0x00A0  # 4 KB at 0A000H
+        s.sfr["BUSCON1"] = 0x0400  # BUSACT1
+        self.assertEqual(s.read(0xA000, 2), b"\xff\xff")
+        s.write(0xA000, b"\x12")
+        self.assertEqual(calls, [])
+
+    def test_python_device_peek_poke(self):
+        # A RAM in Python: debugger reads and writes reach it, and code runs
+        # from it (instruction fetch is a peek).
+        s = self.s
+        mem = bytearray(0x1000)
+        rd = lambda a: mem[a & 0xFFF]
+        wr = lambda a, v: mem.__setitem__(a & 0xFFF, v)
+        s.attach(1, read=rd, write=wr, peek=rd, poke=wr, name="ram")
+        s.sfr["ADDRSEL1"] = 0x00A0  # 4 KB at 0A000H
+        s.sfr["BUSCON1"] = 0x0400  # BUSACT1
+        s.write(0xA000, bytes.fromhex("e6f43412"))  # MOV R4, #1234H
+        self.assertEqual(mem[:4], bytes.fromhex("e6f43412"))
+        self.assertEqual(s.read(0xA000, 4), bytes.fromhex("e6f43412"))
+        s.pc = 0xA000
+        s.step()
+        self.assertEqual(s.r[4], 0x1234)
+        self.assertEqual(s.pc, 0xA004)
+        # A changed instruction is fetched again after a debugger write.
+        s.write(0xA000, bytes.fromhex("e6f47856"))  # MOV R4, #5678H
+        s.pc = 0xA000
+        s.step()
+        self.assertEqual(s.r[4], 0x5678)
 
     def test_unmodelled(self):
         s = self.s

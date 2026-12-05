@@ -35,11 +35,11 @@ ___truncdfsf2?F	PROC	FAR
 	MOV	R14, #0
 	MOV	R4, R12
 	AND	R4, #8191
-	MOV	R15, #1
-	CMP	R13, #0
-	JMP	cc_EQ, ?LBB0_3
-; %bb.2:                                ; %if.then.i
 	MOV	R15, R14
+	CMP	R13, #0
+	JMP	cc_NE, ?LBB0_3
+; %bb.2:                                ; %if.then.i
+	MOV	R15, #1
 ?LBB0_3:
 	SHR	R12, #13
 	MOV	R2, R5
@@ -149,7 +149,8 @@ ___truncdfsf2?F	PROC	FAR
 	MOV	R5, R4
 	JMP	cc_UC, ?LBB0_17
 ?LBB0_23:
-	JB	R15.0, ?LBB0_25
+	CMP	R15, #0
+	JMP	cc_NE, ?LBB0_25
 ; %bb.24:                               ; %if.else50.i
 	OR	R11, #16
 ?LBB0_25:

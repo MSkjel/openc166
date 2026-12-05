@@ -74,8 +74,7 @@ _fgetc?F	ENDP
 _getc:
 _getc?F	PROC	FAR
 ; %bb.0:                                ; %entry
-	CALLS	SEG _fgetc, SOF _fgetc
-	RETS
+	JMPS	SEG _fgetc, SOF _fgetc
 _getc?F	ENDP
 	PUBLIC	_getchar
 _getchar:
@@ -83,8 +82,7 @@ _getchar?F	PROC	FAR
 ; %bb.0:                                ; %entry
 	MOV	R12, #SOF ___c166_iob
 	MOV	R13, #SEG ___c166_iob
-	CALLS	SEG _fgetc, SOF _fgetc
-	RETS
+	JMPS	SEG _fgetc, SOF _fgetc
 _getchar?F	ENDP
 	PUBLIC	_ungetc
 _ungetc:

@@ -13,6 +13,68 @@ TRUNC_PR	SECTION	CODE WORD PUBLIC 'CPROGRAM'
 _trunc:
 ; %bb.0:                                ; %entry
 	MOV	[-R0], R6
+	SUB	R0, #24
+	MOV	R6, R0
+	ADD	R6, #34
+	MOV	R4, [R0+#26]
+	MOV	R5, [R0+#28]
+	MOV	R10, [R0+#30]
+	MOV	R11, [R0+#32]
+	MOV	[R0+#6], R11
+	MOV	[R0+#4], R10
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALL	__ZN16__llvm_libc_c1664math5truncEd
+	MOV	R4, [R0+#14]
+	MOV	[R0+#22], R4
+	MOV	R5, [R0+#12]
+	MOV	[R0+#20], R5
+	MOV	R10, [R0+#10]
+	MOV	[R0+#18], R10
+	MOV	R11, [R0+#8]
+	MOV	[R0+#16], R11
+	MOV	[R6], R11
+	MOV	[R6+#2], R10
+	MOV	[R6+#6], R4
+	MOV	[R6+#4], R5
+	MOV	R4, R6
+	ADD	R0, #24
+	MOV	R6, [R0+]
+	RET
+__ZN16__llvm_libc_c1664math5truncEd:
+; %bb.0:                                ; %entry
+	MOV	[-R0], R6
+	SUB	R0, #24
+	MOV	R6, R0
+	ADD	R6, #34
+	MOV	R4, [R0+#26]
+	MOV	R5, [R0+#28]
+	MOV	R10, [R0+#30]
+	MOV	R11, [R0+#32]
+	MOV	[R0+#6], R11
+	MOV	[R0+#4], R10
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALL	__ZN16__llvm_libc_c1666fputil5truncIdTnNS_3cpp9enable_ifIXsr3cppE19is_floating_point_vIT_EEiE4typeELi0EEES4_S4_
+	MOV	R4, [R0+#14]
+	MOV	[R0+#22], R4
+	MOV	R5, [R0+#12]
+	MOV	[R0+#20], R5
+	MOV	R10, [R0+#10]
+	MOV	[R0+#18], R10
+	MOV	R11, [R0+#8]
+	MOV	[R0+#16], R11
+	MOV	[R6], R11
+	MOV	[R6+#2], R10
+	MOV	[R6+#6], R4
+	MOV	[R6+#4], R5
+	MOV	R4, R6
+	ADD	R0, #24
+	MOV	R6, [R0+]
+	RET
+__ZN16__llvm_libc_c1666fputil5truncIdTnNS_3cpp9enable_ifIXsr3cppE19is_floating_point_vIT_EEiE4typeELi0EEES4_S4_:
+; %bb.0:                                ; %entry
+	MOV	[-R0], R6
 	SUB	R0, #16
 	MOV	R4, [R0+#24]
 	MOV	R13, R4
@@ -23,23 +85,23 @@ _trunc:
 	MOV	R5, R0
 	ADD	R5, #26
 	AND	R13, #32752
-	JMP	cc_EQ, ?LBB0_5
-; %bb.1:                                ; %if.end.i.i
+	JMP	cc_EQ, ?LBB2_5
+; %bb.1:                                ; %if.end
 	MOV	R14, R4
 	SHR	R14, #4
 	AND	R14, #2047
 	CMP	R14, #1074
-	JMP	cc_UGT, ?LBB0_5
-; %bb.2:                                ; %if.end3.i.i
+	JMP	cc_UGT, ?LBB2_5
+; %bb.2:                                ; %if.end3
 	CMP	R14, #1022
-	JMP	cc_UGT, ?LBB0_4
-; %bb.3:                                ; %if.then5.i.i
+	JMP	cc_UGT, ?LBB2_4
+; %bb.3:                                ; %if.then5
 	AND	R4, #32768
 	MOV	R11, #0
 	MOV	R12, R11
 	MOV	R10, R11
-	JMP	cc_UC, ?LBB0_5
-?LBB0_4:
+	JMP	cc_UC, ?LBB2_5
+?LBB2_4:
 	MOV	R6, #1075
 	SUB	R6, R14
 	MOV	R14, #65535
@@ -87,7 +149,7 @@ _trunc:
 	AND	R14, #15
 	AND	R4, #65520
 	OR	R4, R14
-?LBB0_5:
+?LBB2_5:
 	MOV	[R5], R11
 	MOV	[R5+#2], R12
 	MOV	[R5+#4], R10

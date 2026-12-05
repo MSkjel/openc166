@@ -33,7 +33,6 @@ _strncat?F	PROC	FAR
 	EXTS	R15, #1
 	MOVB	RL3, [R14]
 	MOVBZ	R3, RL3
-	CMP	R3, #0
 	JMP	cc_EQ, ?LBB0_5
 ; %bb.4:                                ; %for.body
 	ADD	R14, #1

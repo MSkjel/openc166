@@ -37,13 +37,13 @@ __ZN16__llvm_libc_c1664math6log10fEf?F	PROC	FAR
 	JMP	cc_EQ, ?LBB1_13
 ; %bb.1:                                ; %if.else
 	MOV	R8, #0
-	MOV	R4, #1
+	MOV	R4, R8
 	CMP	R7, #20078
-	JMP	cc_SGT, ?LBB1_8
+	JMP	cc_SLE, ?LBB1_8
 ; %bb.2:                                ; %if.else
 	JMP	cc_EQ, ?LBB1_4
 ; %bb.3:                                ; %if.else
-	MOV	R4, R8
+	MOV	R4, #1
 	JMP	cc_UC, ?LBB1_9
 ?LBB1_4:
 	MOV	R4, R8
@@ -93,11 +93,11 @@ __ZN16__llvm_libc_c1664math6log10fEf?F	PROC	FAR
 	JMP	cc_SLE, ?LBB1_21
 ; %bb.14:                               ; %if.then
 	MOV	R4, #0
-	MOV	R5, #1
-	CMP	R7, #18371
-	JMP	cc_SGT, ?LBB1_16
-; %bb.15:                               ; %if.then
 	MOV	R5, R4
+	CMP	R7, #18371
+	JMP	cc_SLE, ?LBB1_16
+; %bb.15:                               ; %if.then
+	MOV	R5, #1
 ?LBB1_16:
 	CMP	R7, #18371
 	JMP	cc_EQ, ?LBB1_27
@@ -204,11 +204,11 @@ __ZN16__llvm_libc_c1664math6log10fEf?F	PROC	FAR
 	MOV	R4, R7
 	AND	R4, #32767
 	MOV	R5, #0
-	MOV	R10, #1
-	CMP	R6, #0
-	JMP	cc_NE, ?LBB1_44
-; %bb.40:                               ; %if.end27
 	MOV	R10, R5
+	CMP	R6, #0
+	JMP	cc_EQ, ?LBB1_44
+; %bb.40:                               ; %if.end27
+	MOV	R10, #1
 	CMP	R4, #32640
 	JMP	cc_NE, ?LBB1_45
 ?LBB1_41:

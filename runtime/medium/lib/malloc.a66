@@ -35,61 +35,62 @@ _malloc:
 	MOV	R4, #0
 	MOV	R5, R4
 	CMP	R12, #65532
-	JMP	cc_UGT, ?LBB0_10
+	JMP	cc_UGT, ?LBB0_11
 ; %bb.3:                                ; %if.end2
-	MOV	R10, #6
 	CMP	R12, #3
-	JMP	cc_ULT, ?LBB0_5
+	JMP	cc_UGE, ?LBB0_5
 ; %bb.4:                                ; %if.end2
+	MOV	R12, #6
+	JMP	cc_UC, ?LBB0_6
+?LBB0_5:
 	ADD	R12, #3
 	AND	R12, #65534
-	MOV	R10, R12
-?LBB0_5:
+?LBB0_6:
 	EXTS	#SEG (_free_list+2), #1
 	MOV	R5, SOF (_free_list+2)
 	EXTS	#SEG _free_list, #1
 	MOV	R4, SOF _free_list
-	MOV	R11, R4
-	OR	R11, R5
-	JMP	cc_EQ, ?LBB0_9
-; %bb.6:                                ; %for.body.preheader
+	MOV	R10, R4
+	OR	R10, R5
+	JMP	cc_EQ, ?LBB0_10
+; %bb.7:                                ; %for.body.preheader
 	EXTS	R5, #1
 	MOV	R13, [R4]
-	CMP	R13, R10
-	JMP	cc_UGE, ?LBB0_11
-?LBB0_7:
-	MOV	R11, R4
-	MOV	R12, R5
-	ADD	R11, #2
-	ADDC	R12, #0
-	EXTS	R12, #2
-	MOV	R5, [R11+#2]
-	MOV	R4, [R11]
+	CMP	R13, R12
+	JMP	cc_UGE, ?LBB0_12
+?LBB0_8:
+	MOV	R10, R4
+	MOV	R11, R5
+	ADD	R10, #2
+	ADDC	R11, #0
+	EXTS	R11, #2
+	MOV	R5, [R10+#2]
+	MOV	R4, [R10]
 	MOV	R13, R4
 	OR	R13, R5
-	JMP	cc_EQ, ?LBB0_9
-; %bb.8:                                ; %for.body
+	JMP	cc_EQ, ?LBB0_10
+; %bb.9:                                ; %for.body
 	EXTS	R5, #1
 	MOV	R13, [R4]
-	CMP	R13, R10
-	JMP	cc_ULT, ?LBB0_7
-	JMP	cc_UC, ?LBB0_12
-?LBB0_9:
+	CMP	R13, R12
+	JMP	cc_ULT, ?LBB0_8
+	JMP	cc_UC, ?LBB0_13
+?LBB0_10:
 	MOV	R4, #0
 	MOV	R5, R4
-?LBB0_10:
-	RET
 ?LBB0_11:
-	MOV	R12, #SEG _free_list
-	MOV	R11, #SOF _free_list
+	RET
 ?LBB0_12:
-	SUB	R13, R10
+	MOV	R11, #SEG _free_list
+	MOV	R10, #SOF _free_list
+?LBB0_13:
+	SUB	R13, R12
 	CMP	R13, #8
-	JMP	cc_ULT, ?LBB0_14
-; %bb.13:                               ; %if.then14
+	JMP	cc_ULT, ?LBB0_15
+; %bb.14:                               ; %if.then14
 	MOV	R14, R5
 	MOV	R15, R4
-	ADD	R15, R10
+	ADD	R15, R12
 	ADDC	R14, #0
 	EXTS	R14, #1
 	MOV	[R15], R13
@@ -108,20 +109,20 @@ _malloc:
 	MOV	[R1+#2], R13
 	MOV	[R1], R2
 	EXTS	R5, #1
-	MOV	[R4], R10
-	JMP	cc_UC, ?LBB0_15
-?LBB0_14:
-	MOV	R10, R5
+	MOV	[R4], R12
+	JMP	cc_UC, ?LBB0_16
+?LBB0_15:
+	MOV	R12, R5
 	MOV	R13, R4
 	ADD	R13, #2
-	ADDC	R10, #0
-	EXTS	R10, #2
+	ADDC	R12, #0
+	EXTS	R12, #2
 	MOV	R14, [R13+#2]
 	MOV	R15, [R13]
-?LBB0_15:
-	EXTS	R12, #2
-	MOV	[R11+#2], R14
-	MOV	[R11], R15
+?LBB0_16:
+	EXTS	R11, #2
+	MOV	[R10+#2], R14
+	MOV	[R10], R15
 	ADD	R4, #2
 	ADDC	R5, #0
 	RET

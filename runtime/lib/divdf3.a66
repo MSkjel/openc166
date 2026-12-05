@@ -237,11 +237,11 @@ ___divdf3?F	PROC	FAR
 	ADDC	R11, #0
 	JMP	cc_UC, ?LBB0_14
 ?LBB0_5:
-	MOV	R4, #1
-	CMP	R13, #0
-	JMP	cc_EQ, ?LBB0_7
-; %bb.6:                                ; %if.then.i
 	MOV	R4, R11
+	CMP	R13, #0
+	JMP	cc_NE, ?LBB0_7
+; %bb.6:                                ; %if.then.i
+	MOV	R4, #1
 ?LBB0_7:
 	MOV	[R0+#70], R2
 	MOV	R10, R9
@@ -718,11 +718,11 @@ ___divdf3?F	PROC	FAR
 	MOV	[R0+#44], R14
 	MOV	R9, R13
 	MOV	R13, #0
-	MOV	R14, #1
-	CMP	R3, #0
-	JMP	cc_EQ, ?LBB0_55
-; %bb.54:                               ; %if.end.i
 	MOV	R14, R13
+	CMP	R3, #0
+	JMP	cc_NE, ?LBB0_55
+; %bb.54:                               ; %if.end.i
+	MOV	R14, #1
 ?LBB0_55:
 	MOV	R4, R15
 	MOV	R2, R5

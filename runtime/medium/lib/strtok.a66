@@ -39,7 +39,6 @@ _strtok:
 	EXTS	R7, #1
 	MOVB	RL4, [R6]
 	MOVBZ	R4, RL4
-	CMP	R4, #0
 	JMP	cc_EQ, ?LBB0_7
 ; %bb.4:                                ; %if.end6
 	MOV	R12, R6
@@ -54,7 +53,6 @@ _strtok:
 	EXTS	R11, #1
 	MOVB	RL4, [R10]
 	MOVBZ	R4, RL4
-	CMP	R4, #0
 	JMP	cc_EQ, ?LBB0_8
 ; %bb.5:                                ; %if.then11
 	MOV	R4, R10

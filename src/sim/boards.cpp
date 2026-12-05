@@ -43,18 +43,36 @@ std::optional<Flash::Geometry> Flash::model(const std::string& name) {
         g.device = 0x2223;
         return g;
     }
+    // Am29F800B (1 MB, 16-bit): 16/8/8/32 KB boot sectors and 15 x 64 KB.
+    // Bosch ME7.x uses the bottom-boot part (HaniCore hcnvm.c: AM29F800BB).
+    if (name == "am29f800bb") {
+        Geometry g;
+        g.sectors = {{0x00000, 0x4000}, {0x04000, 0x2000}, {0x06000, 0x2000}, {0x08000, 0x8000}};
+        for (std::uint32_t a = 0x10000; a < 0x100000; a += 0x10000) g.sectors.push_back({a, 0x10000});
+        g.manufacturer = 0x0001;
+        g.device = 0x2258;        // Am29F800BB, word mode
+        return g;
+    }
+    if (name == "am29f800bt") {
+        Geometry g;
+        for (std::uint32_t a = 0; a < 0xF0000; a += 0x10000) g.sectors.push_back({a, 0x10000});
+        g.sectors.insert(g.sectors.end(), {{0xF0000, 0x8000}, {0xF8000, 0x2000}, {0xFA000, 0x2000}, {0xFC000, 0x4000}});
+        g.manufacturer = 0x0001;
+        g.device = 0x22D6;        // Am29F800BT, word mode
+        return g;
+    }
     return std::nullopt;
 }
 
 Flash::Flash(std::string name, std::vector<std::uint8_t> image, Addr mask, Geometry geometry, int bus_width)
     : name_(std::move(name)),
-      image_(std::make_shared<std::vector<std::uint8_t>>(std::move(image))),
       mask_(mask),
       geometry_(std::move(geometry)),
       bus_width_(bus_width) {
     std::uint32_t size = 0;
     for (const auto& [off, len] : geometry_.sectors) size = std::max(size, off + len);
-    image_->resize(std::max<std::size_t>(size, image_->size() ? image_->size() : 1), 0xFF);
+    image_ = std::make_shared<PagedImage>(image, std::max<std::size_t>(size, 1));
+    size_ = static_cast<std::uint32_t>(image_->size());
 }
 
 std::uint64_t Flash::cycles(double seconds) const {
@@ -79,13 +97,8 @@ int Flash::sector_of(std::uint32_t off) const {
 std::uint16_t Flash::array16(std::uint32_t off) const {
     off &= ~1u;
     const auto& img = *image_;
-    return static_cast<std::uint16_t>(img[off % img.size()] | (img[(off + 1) % img.size()] << 8));
-}
-
-std::vector<std::uint8_t>& Flash::writable() {
-    // Snapshots share the contents: copy them before the first change.
-    if (image_.use_count() > 1) image_ = std::make_shared<std::vector<std::uint8_t>>(*image_);
-    return *image_;
+    const std::uint32_t hi = off + 1 < size_ ? off + 1 : (off + 1) % size_;
+    return static_cast<std::uint16_t>(img[off < size_ ? off : off % size_] | (img[hi] << 8));
 }
 
 std::uint16_t Flash::status(std::uint32_t off) {
@@ -124,9 +137,16 @@ std::uint8_t Flash::read8(Addr a) {
 
 std::uint8_t Flash::peek8(Addr a) { return (*image_)[offset(a)]; }
 
-void Flash::poke8(Addr a, std::uint8_t v) {
-    writable()[offset(a)] = v;
-    if (m_) m_->invalidate_code_at(a);
+void Flash::poke8(Addr a, std::uint8_t v) { writable().set(offset(a), v); }
+
+void Flash::peek_block(Addr a, std::uint8_t* out, std::size_t n) {
+    const PagedImage& img = *image_;
+    for (std::size_t i = 0; i < n; ++i) out[i] = img[offset(a + static_cast<Addr>(i))];
+}
+
+void Flash::poke_block(Addr a, const std::uint8_t* data, std::size_t n) {
+    PagedImage& img = writable();
+    for (std::size_t i = 0; i < n; ++i) img.set(offset(a + static_cast<Addr>(i)), data[i]);
 }
 
 void Flash::write8(Addr a, std::uint8_t v) {
@@ -239,17 +259,20 @@ void Flash::event(Machine& m, std::uint32_t tag) {
     auto& img = writable();
     switch (op_) {
     case Op::Program:
-        img[op_offset_ % img.size()] &= static_cast<std::uint8_t>(op_data_);
-        if (bus_width_ == 16) img[(op_offset_ + 1) % img.size()] &= static_cast<std::uint8_t>(op_data_ >> 8);
+    {
+        const std::size_t lo = op_offset_ % size_, hi = (op_offset_ + 1) % size_;
+        img.set(lo, static_cast<std::uint8_t>(img[lo] & op_data_));
+        if (bus_width_ == 16) img.set(hi, static_cast<std::uint8_t>(img[hi] & (op_data_ >> 8)));
+    }
         break;
     case Op::EraseSectors:
         for (std::size_t i = 0; i < geometry_.sectors.size(); ++i)
             if ((erase_mask_ >> i) & 1) {
                 const auto& [off, len] = geometry_.sectors[i];
-                std::fill(img.begin() + off, img.begin() + off + len, 0xFF);
+                img.fill(off, off + len, 0xFF);
             }
         break;
-    case Op::EraseChip: std::fill(img.begin(), img.end(), 0xFF); break;
+    case Op::EraseChip: img.fill(0, img.size(), 0xFF); break;
     case Op::None: break;
     }
     op_ = Op::None;
@@ -278,7 +301,7 @@ void Flash::save(StateWriter& w) const {
 
 void Flash::load(StateReader& r) {
     // Shared with the snapshot: writable() copies before a change.
-    image_ = std::const_pointer_cast<std::vector<std::uint8_t>>(r.shared());
+    image_ = r.shared();
     r.get(state_);
     r.get(resume_);
     r.get(op_);

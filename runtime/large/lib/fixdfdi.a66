@@ -46,7 +46,8 @@ ___fixdfdi?F	PROC	FAR
 ?LBB0_4:
 	MOV	R9, R0
 	ADD	R9, #50
-	JB	R4.0, ?LBB0_10
+	CMP	R4, #0
+	JMP	cc_NE, ?LBB0_10
 ; %bb.5:                                ; %if.then
 	MOV	[R0+#2], R8
 	MOV	[R0], R6

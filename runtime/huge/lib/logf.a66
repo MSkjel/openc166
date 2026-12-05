@@ -71,11 +71,11 @@ __ZN16__llvm_libc_c1664math4logfEf?F	PROC	FAR
 	MOV	R5, R4
 	AND	R5, #32767
 	MOV	R11, #0
-	MOV	R10, #1
-	CMP	R9, #0
-	JMP	cc_NE, ?LBB1_18
-; %bb.10:                               ; %if.end30
 	MOV	R10, R11
+	CMP	R9, #0
+	JMP	cc_EQ, ?LBB1_18
+; %bb.10:                               ; %if.end30
+	MOV	R10, #1
 	CMP	R5, #32640
 	JMP	cc_NE, ?LBB1_19
 ?LBB1_11:
@@ -474,11 +474,11 @@ __ZN16__llvm_libc_c1664math4logfEf?F	PROC	FAR
 	JNB	R6.15, ?LBB1_28
 ?LBB1_20:
 	MOV	R11, #0
-	MOV	R12, #1
-	CMP	R9, #0
-	JMP	cc_NE, ?LBB1_26
-; %bb.21:                               ; %if.end30
 	MOV	R12, R11
+	CMP	R9, #0
+	JMP	cc_EQ, ?LBB1_26
+; %bb.21:                               ; %if.end30
+	MOV	R12, #1
 	CMP	R5, #32640
 	JMP	cc_NE, ?LBB1_27
 ?LBB1_22:

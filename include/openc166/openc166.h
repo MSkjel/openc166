@@ -449,6 +449,10 @@ OC166_API uint64_t oc166_sim_instructions(const oc166_sim *s);
 OC166_API uint64_t oc166_sim_cycles(const oc166_sim *s);
 OC166_API uint32_t oc166_sim_clock_hz(const oc166_sim *s);
 OC166_API uint16_t oc166_sim_gpr(const oc166_sim *s, int n);
+/* R0..R15 into out[16] in one call. */
+OC166_API void oc166_sim_gprs(const oc166_sim *s, uint16_t *out);
+/* The SFRs at addresses[0..n) into out[0..n), as oc166_sim_sfr reads them. */
+OC166_API void oc166_sim_sfrs(const oc166_sim *s, const uint32_t *addresses, uint16_t *out, size_t n);
 OC166_API void oc166_sim_set_gpr(oc166_sim *s, int n, uint16_t v);
 /* SFR or ESFR word as stored, without side effects. */
 OC166_API uint16_t oc166_sim_sfr(const oc166_sim *s, uint32_t address);
@@ -593,6 +597,16 @@ typedef uint8_t (*oc166_read_fn)(void *user, uint32_t address);
 typedef void (*oc166_write_fn)(void *user, uint32_t address, uint8_t value);
 OC166_API int oc166_sim_set_chip_select(oc166_sim *s, int cs, const char *name, oc166_read_fn read,
                                         oc166_write_fn write, void *user);
+/* The same with the accesses that must have no side effects: peek for
+ * instruction fetch, PEC pointers and oc166_sim_read, poke for
+ * oc166_sim_write. Either may be NULL: peek then reads 0FFH and poke is
+ * ignored (as with oc166_sim_set_chip_select). Code can only run from the
+ * device with a peek; decoded instructions are cached until the CPU writes
+ * there or oc166_sim_write is called, so a device that changes its own
+ * contents must not hold code. */
+OC166_API int oc166_sim_set_chip_select_ex(oc166_sim *s, int cs, const char *name, oc166_read_fn read,
+                                           oc166_write_fn write, oc166_read_fn peek, oc166_write_fn poke,
+                                           void *user);
 
 #ifdef __cplusplus
 }

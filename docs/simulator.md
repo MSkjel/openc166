@@ -84,7 +84,7 @@ also works.
 | 4 | Bootloader boots | Done, see "K-line and gkflasher" below. ASC0, CAPCOM and the ADC are modelled; gkflasher identifies the simulated ECU through `openc166-sim serve` (with the application; in boot mode the boot block refuses its memory read at gkflasher's security level, as a real ECU in boot mode would). |
 | 5 | Debug core and DAP | Done: breakpoints, watchpoints, stepping, reverse execution, DAP, Ghidra symbols. Keil-syntax conditions are not done (conditions are Python). |
 | 6 | Flash model and CAN | Flash done: the 5WY19's Am29F400BB answers the AMD command set (program, erase, autoselect, status polling) on the virtual clock. CAN not started: the controllers are logged storage. |
-| 7 | Application runs | Mostly done. With the CAPCOM unit and the SSC stub the stock application runs its scheduler, services the watchdog and answers KWP2000 on the K-line; `gkflasher --id` identifies it through `openc166-sim serve`. GPT1/GPT2, PWM, CAN and the ports are still logged storage. |
+| 7 | Application runs | Mostly done. With the CAPCOM unit and the SSC stub the stock application runs its scheduler, services the watchdog and answers KWP2000 on the K-line; `gkflasher --id` identifies it through `openc166-sim serve`. GPT1, PWM, CAN and the ports are still logged storage; GPT2 is modelled. |
 | 8 | Hardware snapshot | Not started. |
 
 ## K-line and gkflasher
@@ -179,6 +179,11 @@ built-in board or the path of a file:
 
 Devices written in Python go on a chip select with `Simulator.attach()`;
 they are not part of snapshots, so reverse execution does not replay them.
+`read` and `write` serve the CPU and PEC transfers. The accesses that must
+not have side effects (instruction fetch, PEC pointers, and `read()`/`write()`
+from a script or the debugger) go to the optional `peek` and `poke`; without
+them they read 0FFH and are ignored. A RAM in Python passes the same
+functions for both, and code runs from it only with a `peek`.
 
 ### Findings on the 5WY19
 
@@ -196,6 +201,12 @@ they are not part of snapshots, so reverse execution does not replay them.
 
 ## What the core models, and how closely
 
+- The ignored 4th byte of the `reg,#data8` forms (ADDB, ADDCB, SUBB, SUBCB,
+  CMPB, XORB, ANDB, ORB, MOVB: opcodes 07H..77H, E7H) is ignored as on the
+  chip: the manual writes them `op RR ## xx`, and Bosch compilers put 0FFH
+  there. The assembler writes 00H; the disassembler decodes any value and,
+  as for every instruction whose text would not reassemble to the same
+  bytes, lists a non-zero byte as `DB`.
 - The whole instruction set, decoded from `src/isa/c166.tbl`. Flags follow
   the instruction set manual; an instruction that writes PSW itself
   (`POP PSW`, `BCLR PSW.3`) keeps the value written, not its flag
@@ -223,9 +234,13 @@ they are not part of snapshots, so reverse execution does not replay them.
   SYSCON's configuration bits lock at EINIT.
 - Chip selects from ADDRSELx/BUSCONx (BUSACT), with ADDRSEL2 and 4 taking
   priority over 1 and 3.
+- The on-chip mask ROM, when the board gives one (`irom`, see
+  [boards.md](boards.md#on-chip-rom)), mapped by SYSCON.ROMEN and ROMS1.
 - Time: 2 cycles per instruction word, +2 for a taken branch, MUL 10, DIV
-  20. No wait states. Peripherals schedule events on this clock; nothing
-  reads host time, so runs are reproducible.
+  20. Bus wait states are off unless `oc166_sim_bus_waits` is set; then a
+  data access outside IRAM and the SFRs costs its bus cycles (XBUS +2,
+  external chip selects as BUSCONx gives them). Peripherals schedule events
+  on this clock; nothing reads host time, so runs are reproducible.
 - Every SFR without a model is plain storage, and its first read and first
   write are logged with the PC. `stop_on_unmodelled` stops there.
 
@@ -237,23 +252,44 @@ they are not part of snapshots, so reverse execution does not replay them.
   the host is a byte stream or a low pulse of a given length (a break),
   which the UART frames at its current baud rate when it samples the stop
   bit. Parity is not checked.
-- **CAPCOM**: timers T0, T1, T7, T8 in timer mode (`T01CON`, `T78CON`),
-  with reload and overflow interrupts (counter mode holds the timer), and
-  the channels CC0..CC31 (`CCM0`..`CCM7`). Compare modes 0..3 interrupt
-  at exact match times (mode 1 toggles the channel output, mode 3 sets it
-  and the overflow clears it; modes 2 and 3 match once per period).
+- **CAPCOM**: timers T0, T1, T7, T8 (`T01CON`, `T78CON`) with reload and
+  overflow interrupts, in timer mode or in counter mode (edges on T0IN and
+  T7IN, or GPT2 T6 overflows), and the channels CC0..CC31
+  (`CCM0`..`CCM7`). Compare modes 0..3 interrupt at exact match times
+  (mode 1 toggles the channel output, mode 3 sets it and the overflow
+  clears it; modes 2 and 3 match once per period, again after a write to
+  the timer or CCx); a count or a timer write equal to CCx is a match too.
+  Compare outputs drive the port latch.
   Capture modes latch the timer on an input edge from a script
   (`capcom_edge`). Double-register compare mode: a bank 2 register
   (CC8..CC15, CC24..CC31) in mode 0 whose bank 1 partner is in mode 1
   toggles the partner's output too, once when both match together.
 - **SSC** as SPI master: transfers timed from `SSCBR`, `SSCTIR` and
   `SSCRIR`, the reply from a script (`on_ssc(reply)`, given the word sent
-  and port P6 for the chip selects) or 0000H.
+  and port P6 for the chip selects) or 0000H. As a slave, the host clocks
+  each word (`oc166_sim_ssc_slave`).
+- **GPT2**: timers T5 and T6 in timer mode (`T5CON`, `T6CON`), counting
+  fCPU / 2^(TxI + 2) up or down, with overflow/underflow interrupts
+  (`T5IR`, `T6IR`) and the T6 reload from `CAPREL` (`T6SR`), which toggles
+  `T6OTL`. A CAPIN edge captures T5 into `CAPREL` (`T5SC`, `CI`) and
+  clears T5 with `T5CLR`; a T6 overflow clocks the CAPCOM timers in
+  counter mode. Counter and gated modes and T5 clocked by T6 hold the
+  timer; the external direction input is not modelled. The Bosch EDC15
+  and ME7 boot ROMs run their scheduler from T6.
+  As for the CAPCOM timers, `sfr["T6"]` shows the running count and
+  `T5CON`/`T6CON` set from the debugger start or stop the timer.
 - **A/D converter**: single, continuous and scan conversions of 10-bit
-  values set from scripts (`set_adc`), 250 cycles each.
+  values set from scripts (`set_adc`), 250 cycles each. Setting ADST
+  while a conversion runs aborts it and starts again with the new ADCON,
+  as the C167CR User's Manual describes. The inputs survive CPU resets;
+  only the first power-on sets them to 200H.
 - **Flash** on a chip select: the AMD command set, see
   [boards.md](boards.md#flash).
-- Not yet: GPT1/GPT2, PWM, CAN (logged storage), ports (logged storage).
+- **Ports** P2, P3, P4, P6, P7, P8: input pins driven by the host
+  (`oc166_sim_pin`; read by the CPU where the pin is an input, edges routed
+  to CAPCOM, T0IN, T7IN and CAPIN) and a log of the output latch changes
+  (`oc166_sim_port_log`).
+- Not yet: GPT1, PWM, CAN (logged storage).
 
 Host input to ASC0 is logged with its arrival cycle, so reverse execution
 replays it exactly. Loading a snapshot by hand, or sending new input after
@@ -264,9 +300,10 @@ dropped.
 
 | | |
 |---|---|
-| Decode cache | Decoded instructions by physical address, one cache line each; code in IRAM kept with the bytes it was decoded from |
+| Decode cache | Decoded instructions by physical address, one cache line each; code in IRAM kept with the bytes it was decoded from. Writes forget the instructions they overlap; a remap, flash erase or snapshot load only marks the rest for a check of their bytes at the next use |
+| Bus routing | The device at each 256-byte block cached until the chip selects change; host reads and writes by blocks |
 | Direct paths | The common forms (MOV(B), ALU, shifts, MOVBZ/MOVBS, MUL, jumps, bit operations, calls, returns, PUSH/POP, EXT sequences) without the general operand machinery; same accesses, flags and cycles (tested against the general execution on random instructions) |
-| Plain runs | `run_until_cycle` runs instructions that need no interrupt, trap, breakpoint or checkpoint check in one loop |
+| Plain runs | `run_until_cycle` and `continue` run instructions that need no interrupt, trap, breakpoint or checkpoint check in one loop |
 | Host timers | `oc166_sim_host_tick`, `oc166_sim_host_pwm`: periodic writes and interrupt requests applied inside `run_until_cycle`, where a run to their cycle would have stopped |
 
 ## Reverse execution

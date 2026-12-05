@@ -38,7 +38,8 @@ ___fixsfdi:
 ?LBB0_4:
 	MOV	R6, R0
 	ADD	R6, #40
-	JB	R4.0, ?LBB0_10
+	CMP	R4, #0
+	JMP	cc_NE, ?LBB0_10
 ; %bb.5:                                ; %if.then
 	MOV	[R0], R9
 	XOR	R7, #32768

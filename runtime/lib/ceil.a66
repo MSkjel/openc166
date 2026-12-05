@@ -13,6 +13,72 @@ CEIL_PR	SECTION	CODE WORD PUBLIC 'CPROGRAM'
 _ceil:
 _ceil?F	PROC	FAR
 ; %bb.0:                                ; %entry
+	MOV	[-R0], R6
+	SUB	R0, #24
+	MOV	R6, R0
+	ADD	R6, #34
+	MOV	R4, [R0+#26]
+	MOV	R5, [R0+#28]
+	MOV	R10, [R0+#30]
+	MOV	R11, [R0+#32]
+	MOV	[R0+#6], R11
+	MOV	[R0+#4], R10
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALLS	SEG __ZN16__llvm_libc_c1664math4ceilEd, SOF __ZN16__llvm_libc_c1664math4ceilEd
+	MOV	R4, [R0+#14]
+	MOV	[R0+#22], R4
+	MOV	R5, [R0+#12]
+	MOV	[R0+#20], R5
+	MOV	R10, [R0+#10]
+	MOV	[R0+#18], R10
+	MOV	R11, [R0+#8]
+	MOV	[R0+#16], R11
+	MOV	[R6], R11
+	MOV	[R6+#2], R10
+	MOV	[R6+#6], R4
+	MOV	[R6+#4], R5
+	MOV	R4, R6
+	ADD	R0, #24
+	MOV	R6, [R0+]
+	RETS
+_ceil?F	ENDP
+__ZN16__llvm_libc_c1664math4ceilEd:
+__ZN16__llvm_libc_c1664math4ceilEd?F	PROC	FAR
+; %bb.0:                                ; %entry
+	MOV	[-R0], R6
+	SUB	R0, #24
+	MOV	R6, R0
+	ADD	R6, #34
+	MOV	R4, [R0+#26]
+	MOV	R5, [R0+#28]
+	MOV	R10, [R0+#30]
+	MOV	R11, [R0+#32]
+	MOV	[R0+#6], R11
+	MOV	[R0+#4], R10
+	MOV	[R0+#2], R5
+	MOV	[R0], R4
+	CALLS	SEG __ZN16__llvm_libc_c1666fputil4ceilIdTnNS_3cpp9enable_ifIXsr3cppE19is_floating_point_vIT_EEiE4typeELi0EEES4_S4_, SOF __ZN16__llvm_libc_c1666fputil4ceilIdTnNS_3cpp9enable_ifIXsr3cppE19is_floating_point_vIT_EEiE4typeELi0EEES4_S4_
+	MOV	R4, [R0+#14]
+	MOV	[R0+#22], R4
+	MOV	R5, [R0+#12]
+	MOV	[R0+#20], R5
+	MOV	R10, [R0+#10]
+	MOV	[R0+#18], R10
+	MOV	R11, [R0+#8]
+	MOV	[R0+#16], R11
+	MOV	[R6], R11
+	MOV	[R6+#2], R10
+	MOV	[R6+#6], R4
+	MOV	[R6+#4], R5
+	MOV	R4, R6
+	ADD	R0, #24
+	MOV	R6, [R0+]
+	RETS
+__ZN16__llvm_libc_c1664math4ceilEd?F	ENDP
+__ZN16__llvm_libc_c1666fputil4ceilIdTnNS_3cpp9enable_ifIXsr3cppE19is_floating_point_vIT_EEiE4typeELi0EEES4_S4_:
+__ZN16__llvm_libc_c1666fputil4ceilIdTnNS_3cpp9enable_ifIXsr3cppE19is_floating_point_vIT_EEiE4typeELi0EEES4_S4_?F	PROC	FAR
+; %bb.0:                                ; %entry
 	MOV	[-R0], R9
 	MOV	[-R0], R8
 	MOV	[-R0], R7
@@ -40,24 +106,24 @@ _ceil?F	PROC	FAR
 	MOV	[R0], R8
 	CALLS	SEG ___eqdf2, SOF ___eqdf2
 	OR	R5, R4
-	JMP	cc_EQ, ?LBB0_3
+	JMP	cc_EQ, ?LBB2_3
 ; %bb.1:                                ; %entry
 	MOV	R4, R9
 	AND	R4, #32752
 	CMP	R4, #32752
-	JMP	cc_EQ, ?LBB0_3
-; %bb.2:                                ; %if.end.i.i
+	JMP	cc_EQ, ?LBB2_3
+; %bb.2:                                ; %if.end
 	MOV	R4, R9
 	SHR	R4, #4
 	AND	R4, #2047
 	CMP	R4, #1074
-	JMP	cc_ULE, ?LBB0_5
-?LBB0_3:
+	JMP	cc_ULE, ?LBB2_5
+?LBB2_3:
 	MOV	R5, [R0+#30]
 	MOV	R10, [R0+#28]
 	MOV	R11, [R0+#26]
 	MOV	R6, [R0+#24]
-?LBB0_4:
+?LBB2_4:
 	MOV	R4, [R0+#32]
 	MOV	[R4], R10
 	MOV	[R4+#2], R6
@@ -71,20 +137,20 @@ _ceil?F	PROC	FAR
 	MOV	R8, [R0+]
 	MOV	R9, [R0+]
 	RETS
-?LBB0_5:
+?LBB2_5:
 	CMP	R4, #1022
-	JMP	cc_UGT, ?LBB0_9
-; %bb.6:                                ; %if.then7.i.i
+	JMP	cc_UGT, ?LBB2_9
+; %bb.6:                                ; %if.then7
 	MOV	R5, #32768
-	JB	R9.15, ?LBB0_8
-; %bb.7:                                ; %if.then7.i.i
+	JB	R9.15, ?LBB2_8
+; %bb.7:                                ; %if.then7
 	MOV	R5, #16368
-?LBB0_8:
+?LBB2_8:
 	MOV	R10, #0
 	MOV	R6, R10
 	MOV	R11, R10
-	JMP	cc_UC, ?LBB0_4
-?LBB0_9:
+	JMP	cc_UC, ?LBB2_4
+?LBB2_9:
 	MOV	R5, #1075
 	SUB	R5, R4
 	MOV	R4, #65535
@@ -143,8 +209,8 @@ _ceil?F	PROC	FAR
 	MOV	R11, [R0+#26]
 	MOV	R6, [R0+#24]
 	CMP	R8, #0
-	JMP	cc_EQ, ?LBB0_4
-; %bb.10:                               ; %if.end14.i.i
+	JMP	cc_EQ, ?LBB2_4
+; %bb.10:                               ; %if.end14
 	MOV	R5, #16368
 	MOV	[R0+#14], R5
 	MOV	[R0+#12], R4
@@ -162,15 +228,15 @@ _ceil?F	PROC	FAR
 	MOV	R10, R7
 	MOV	R11, R8
 	MOV	R5, [R0+#30]
-	JNB	R9.15, ?LBB0_11
-	JMP	cc_UC, ?LBB0_4
-?LBB0_11:
+	JNB	R9.15, ?LBB2_11
+	JMP	cc_UC, ?LBB2_4
+?LBB2_11:
 	MOV	R10, [R0+#16]
 	MOV	R6, [R0+#18]
 	MOV	R11, [R0+#20]
 	MOV	R5, [R0+#22]
-	JMP	cc_UC, ?LBB0_4
-_ceil?F	ENDP
+	JMP	cc_UC, ?LBB2_4
+__ZN16__llvm_libc_c1666fputil4ceilIdTnNS_3cpp9enable_ifIXsr3cppE19is_floating_point_vIT_EEiE4typeELi0EEES4_S4_?F	ENDP
 	EXTRN	___eqdf2 : FAR
 	EXTRN	___adddf3 : FAR
 CEIL_PR	ENDS

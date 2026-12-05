@@ -125,8 +125,7 @@ _vprintf?F	PROC	FAR
 	MOV	R14, R13
 	MOV	R13, R12
 	MOV	R12, #NOF (___c166_iob+6)
-	CALLS	SEG _vfprintf, SOF _vfprintf
-	RETS
+	JMPS	SEG _vfprintf, SOF _vfprintf
 _vprintf?F	ENDP
 	PUBLIC	_printf
 _printf:

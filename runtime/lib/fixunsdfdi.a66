@@ -49,9 +49,9 @@ ___fixunsdfdi?F	PROC	FAR
 ?LBB0_4:
 	MOV	R8, R0
 	ADD	R8, #78
-	JNB	R10.0, ?LBB0_5
-	JMP	cc_UC, ?LBB0_8
-?LBB0_5:
+	CMP	R10, #0
+	JMP	cc_NE, ?LBB0_8
+; %bb.5:                                ; %if.end
 	MOV	R4, #15856
 	MOV	[R0+#14], R4
 	MOV	R4, #0

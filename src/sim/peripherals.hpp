@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // On-chip peripherals of the C167: the asynchronous serial port ASC0, the
-// CAPCOM timers T0, T1, T7 and T8, and the A/D converter. Each works on the
-// machine's virtual clock and keeps its state in snapshots.
+// CAPCOM timers T0, T1, T7 and T8, the GPT2 timers T5 and T6, and the A/D
+// converter. Each works on the machine's virtual clock and keeps its state
+// in snapshots.
 #pragma once
 
 #include "sim/machine.hpp"
@@ -162,6 +163,48 @@ private:
     std::array<std::uint64_t, 32> toggled_at_{};  // cycle of an output's last toggle (set in reset())
 };
 
+// Timer block GPT2: the core timer T6 and the auxiliary timer T5 in timer
+// mode (TxM = 000), counting fCPU / 2^(TxI + 2) up or down (TxUD; the
+// external direction input TxUDE is not modelled). An overflow or underflow
+// sets TxIR; T6 then reloads from CAPREL if T6SR is set and toggles T6OTL.
+// Underflow means 0000H -> FFFFH counting down, overflow FFFFH -> 0000H
+// counting up. Other modes (counter, gated, T5 clocked by T6) hold the
+// timer. A CAPIN edge (capin_edge(), CI) captures T5 into CAPREL with T5SC
+// and clears T5 with T5CLR. A T6 overflow or underflow clocks the CAPCOM
+// timers in counter mode.
+// Firmware uses this as an operating system clock: the Bosch EDC15 and
+// ME7 boot ROMs run their scheduler from T6 reloaded from CAPREL and their
+// task deadlines from T5.
+class Gpt2 final : public Device {
+public:
+    std::string name() const override { return "GPT2"; }
+    std::uint8_t read8(Addr) override { return 0xFF; }
+    void write8(Addr, std::uint8_t) override {}
+    void attach(Machine& m) override;
+    void reset(bool power_on) override;
+    void save(StateWriter& w) const override;
+    void load(StateReader& r) override;
+    void event(Machine& m, std::uint32_t tag) override;
+
+    // Timer 0 = T5, 1 = T6.
+    std::uint16_t value(const Machine& m, int timer) const;
+    // An edge on CAPIN (P3.2).
+    void capin_edge(Machine& m, bool rising);
+
+private:
+    struct Timer {
+        std::uint16_t base = 0;   // value at base_cycle
+        std::uint64_t base_cycle = 0;
+        bool running = false;
+        bool down = false;
+        int shift = 2;            // log2 of the prescaler
+    };
+    void rebase(Machine& m, int timer);
+    void configure(Machine& m, int timer);
+    void schedule_wrap(Machine& m, int timer);
+    std::array<Timer, 2> t_{};  // T5, T6
+};
+
 // The 10-bit A/D converter: single or continuous conversion of one
 // channel, or a scan from ADCH down to channel 0. A conversion takes
 // 'conversion_cycles'; the result goes to ADDAT with the channel in bits
@@ -183,7 +226,8 @@ public:
     std::uint64_t conversion_cycles = 250;  // about 10 us at 25 MHz
 
 private:
-    std::array<std::uint16_t, 16> inputs_;
+    std::array<std::uint16_t, 16> inputs_{};
+    bool inputs_initialised_ = false;
     int channel_ = 0;
     bool busy_ = false;
 };
@@ -221,39 +265,6 @@ private:
     std::uint16_t tb_ = 0;
     std::uint16_t shift_ = 0;
     std::uint64_t transfers_ = 0;
-};
-
-// GPT2: T5 and T6 in timer mode (fCPU / (4 * 2^TxI), up or down), CAPREL
-// capturing T5 on a CAPIN edge (T5SC, CI, T5CLR), T6 reload from CAPREL on
-// overflow/underflow (T6SR). A T6 overflow clocks the CAPCOM timers in
-// counter mode. Counter, gated and reload modes of T5/T6 are not modelled.
-class Gpt2 final : public Device {
-public:
-    std::string name() const override { return "GPT2"; }
-    std::uint8_t read8(Addr) override { return 0xFF; }
-    void write8(Addr, std::uint8_t) override {}
-    void attach(Machine& m) override;
-    void reset(bool power_on) override;
-    void save(StateWriter& w) const override;
-    void load(StateReader& r) override;
-    void event(Machine& m, std::uint32_t tag) override;
-
-    // An edge on CAPIN (P3.2).
-    void capin_edge(Machine& m, bool rising);
-
-private:
-    struct Timer {
-        std::uint16_t base = 0;
-        std::uint64_t base_cycle = 0;
-        bool running = false;
-        bool down = false;
-        int shift = 2;
-    };
-    std::uint16_t value(const Machine& m, int i) const;
-    void rebase(Machine& m, int i);
-    void configure(Machine& m, int i);
-    void schedule_wrap(Machine& m, int i);
-    std::array<Timer, 2> t_{};  // T5, T6
 };
 
 // Ports P2, P3, P4, P6, P7, P8: input pins driven from outside (read back by

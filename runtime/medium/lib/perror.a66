@@ -15,7 +15,6 @@ _perror:
 	EXTS	R13, #1
 	MOVB	RL4, [R12]
 	MOVBZ	R4, RL4
-	CMP	R4, #0
 	JMP	cc_EQ, ?LBB0_3
 ; %bb.2:                                ; %if.then
 	MOV	R14, #SOF (___c166_iob+12)

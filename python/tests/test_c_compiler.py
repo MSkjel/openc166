@@ -13,6 +13,7 @@ the user stack in R0, the return address on the system stack.
 
 import math
 import os
+import random
 import re
 import struct
 import subprocess
@@ -418,6 +419,90 @@ unsigned long sum_table(void) { return sum(table, 3); }
 
 
 @unittest.skipUnless(CLANG, "clang for C166 not found (set OPENC166_CLANG)")
+class RuntimeDivisionTest(unittest.TestCase):
+    """32-bit division and remainder in the runtime (__udivsi3, __umodsi3,
+    __divsi3, __modsi3): a divisor below 10000H takes the hardware divider
+    (DIVU, then DIVLU), any other divisor and 0 the shift and subtract
+    loop. Results as C's: truncated toward zero, the remainder with the
+    dividend's sign; x / 0 gives 0FFFFFFFFH and x % 0 gives x, as before."""
+
+    SOURCE = r"""
+long sdiv(long a, long b) { return a / b; }
+long smod(long a, long b) { return a % b; }
+unsigned long udiv(unsigned long a, unsigned long b) { return a / b; }
+unsigned long umod(unsigned long a, unsigned long b) { return a % b; }
+"""
+
+    UNSIGNED = [
+        (0, 1), (1, 1), (0xFFFFFFFF, 1), (0xFFFFFFFF, 0xFFFF), (0xFFFFFFFF, 0x10000),
+        (0xFFFFFFFF, 0x10001), (0xFFFFFFFF, 0xFFFFFFFF), (5, 7), (0x1234, 0x5678),
+        (0x0000FFFF, 0xFFFF), (0x00012345, 0x2), (0x0001FFFF, 0xFFFF),
+        (0x7FFF0000, 0x8000), (0x8000_0000, 3), (4000000000, 3), (4000000000, 7),
+        (123456789, 1000), (0xFFFE0001, 0xFFFF), (0x00010000, 0x10000),
+        (0xDEADBEEF, 0x00ABCDEF), (0xDEADBEEF, 0x0000BEEF),
+    ]
+    SIGNED = [
+        (-1000000, 7), (1000000, -7), (-1000000, -7), (-7, 2), (7, -2), (-1, 0x10000),
+        (-0x80000000, 1), (-0x80000000, 2), (-0x80000000, -2), (0x7FFFFFFF, -1),
+        (-123456789, 1000), (-123456789, -100000), (0x12345678, -0x1234),
+    ]
+
+    @staticmethod
+    def c_div(a, b):
+        q = abs(a) // abs(b)
+        return q if (a < 0) == (b < 0) else -q
+
+    def check(self, opt):
+        p = Program([self.SOURCE], opt)
+
+        def r(name, a, b):
+            words = [[a & 0xFFFF, (a >> 16) & 0xFFFF], [b & 0xFFFF, (b >> 16) & 0xFFFF]]
+            lo, hi, s = p.call_placed(name, *place(words))
+            return (lo | hi << 16), s.instructions
+
+        rng = random.Random(166)
+        unsigned = list(self.UNSIGNED)
+        for _ in range(200):  # the hardware path, then the loop
+            unsigned.append((rng.getrandbits(32), rng.randrange(1, 0x10000)))
+            unsigned.append((rng.getrandbits(32), rng.randrange(0x10000, 1 << 32)))
+        for a, b in unsigned:
+            with self.subTest(a=hex(a), b=hex(b)):
+                self.assertEqual(r("udiv", a, b)[0], a // b)
+                self.assertEqual(r("umod", a, b)[0], a % b)
+        for a, b in self.SIGNED:
+            with self.subTest(a=a, b=b):
+                q = self.c_div(a, b)
+                self.assertEqual(signed32(r("sdiv", a, b)[0]), signed32(q & 0xFFFFFFFF))
+                self.assertEqual(signed32(r("smod", a, b)[0]), signed32((a - q * b) & 0xFFFFFFFF))
+        # Division by zero keeps the loop's results.
+        self.assertEqual(r("udiv", 0x12345678, 0)[0], 0xFFFFFFFF)
+        self.assertEqual(r("umod", 0x12345678, 0)[0], 0x12345678)
+        # The hardware divider takes a few instructions, the loop hundreds.
+        fast = r("udiv", 4000000000, 3)[1]
+        slow = r("udiv", 4000000000, 0x10003)[1]
+        self.assertLess(fast, 60)
+        self.assertGreater(slow, 5 * fast)
+
+    def test_O0(self):
+        self.check("-O0")
+
+    def test_O2(self):
+        self.check("-O2")
+
+    def test_interrupt_saves_md(self):
+        """The fast path uses MDL and MDH: an interrupt function that divides
+        (and so calls the runtime) saves them and MDC around its work."""
+        asm = compile_c(
+            "unsigned long t, d, q;\n"
+            "_interrupt(0x22) void isr(void) { q = t / d; }\n"
+        )
+        self.assertIn("CALLS\tSEG ___udivsi3", asm)
+        self.assertIn("SCXT\tMDC, #0010H", asm)
+        for reg in ("MDH", "MDL"):
+            self.assertRegex(asm, r"PUSH\s+" + reg + r"|SCXT\s+" + reg)
+
+
+@unittest.skipUnless(CLANG, "clang for C166 not found (set OPENC166_CLANG)")
 class LongLongTest(unittest.TestCase):
     """64-bit integers: word arithmetic inline, multiplication and division
     in the runtime. The C code checks itself (inputs are volatile, so the
@@ -646,7 +731,7 @@ int test(int v) {
         self.assertEqual(s.read16(0xFD7A), 0x418C)
         asm = p.asm[-1][1]
         for text in ("JB\t0FD7AH.8", "BCLR\t0FD7AH.0", "BSET\t0FD7AH.14",
-                     "BMOVN\t0FD7AH.8", "BSET 0FD7AH.3"):
+                     "BMOVN\t0FD7AH.8", "BSET\t0FD7AH.3"):
             self.assertIn(text, asm)
 
     def test_interrupt_function(self):
@@ -755,7 +840,7 @@ long ssub32(long a, long b) { long s; if (__builtin_sub_overflow(a, b, &s)) s = 
         body = asm.split("_usat?F")[1].split("ENDP")[0]
         self.assertNotIn("CMP", body)
         self.assertIn("cc_NC", body)
-        self.assertIn("JMP\tcc_V", asm.split("_sovf?F")[1].split("ENDP")[0])
+        self.assertRegex(asm.split("_sovf?F")[1].split("ENDP")[0], r"JMP\tcc_N?V")
 
     def test_thirty_two_bits(self):
         import random
@@ -1217,6 +1302,90 @@ int test(void) {
 
 
 @unittest.skipUnless(CLANG, "clang for C166 not found (set OPENC166_CLANG)")
+class RegParamTest(unittest.TestCase):
+    """c166_regparam("Rn") and c166_return("Rn") (compiler issue 41):
+    assembly routines that take an argument or give a result in another
+    register than R12-R15 and R4, called from C, and C functions called that
+    way from assembly. Such an argument takes no place in R12-R15. A saved
+    register (R6-R9) an assembly routine uses up or returns in is the
+    caller's to keep."""
+
+    ASM = r"""$CASE
+$MOD167
+$SEGMENTED
+$INCLUDE(REG167.INC)
+        PUBLIC  _rp_bank, _rp_get, _rp_long, _rp_call_c
+        EXTRN   _c_slot : FAR, _c_ret8 : FAR
+RP_PR   SECTION CODE WORD PUBLIC 'CPROGRAM'
+; unsigned rp_bank(unsigned bank in R9, unsigned x in R12): bank * 2 + x,
+; R9 used up.
+_rp_bank PROC   FAR
+        ADD     R9, R9
+        ADD     R9, R12
+        MOV     R4, R9
+        RETS
+_rp_bank ENDP
+; unsigned rp_get(unsigned x), result in R8: x + 7, R4 garbage.
+_rp_get PROC    FAR
+        MOV     R8, R12
+        ADD     R8, #7
+        MOV     R4, #5555H
+        RETS
+_rp_get ENDP
+; unsigned long rp_long(void), result in R6:R7.
+_rp_long PROC   FAR
+        MOV     R6, #1234H
+        MOV     R7, #5
+        MOV     R4, #5555H
+        RETS
+_rp_long ENDP
+; unsigned rp_call_c(void): c_slot(0, 5 in R8 with RH8 garbage)
+; + c_ret8(3) from R8.
+_rp_call_c PROC FAR
+        MOV     [-R0], R8
+        MOV     R12, #0
+        MOV     R8, #0AB05H
+        CALLS   SEG _c_slot, _c_slot
+        MOV     [-R0], R4
+        MOV     R12, #3
+        CALLS   SEG _c_ret8, _c_ret8
+        MOV     R4, [R0+]
+        ADD     R4, R8
+        MOV     R8, [R0+]
+        RETS
+_rp_call_c ENDP
+RP_PR   ENDS
+        END
+"""
+
+    C = r"""
+#define REG(r) __attribute__((c166_regparam(r)))
+#define RET(r) __attribute__((c166_return(r)))
+unsigned rp_bank(unsigned bank REG("R9"), unsigned x);
+unsigned rp_get(unsigned x) RET("R8");
+unsigned long rp_long(void) RET("R6");
+unsigned rp_call_c(void);
+unsigned c_slot(unsigned code, unsigned char s REG("R8")) { return code ? code : s; }
+unsigned c_ret8(unsigned a) RET("R8");
+unsigned c_ret8(unsigned a) { return a * 3; }
+unsigned test(unsigned k) {
+  unsigned a = rp_bank(20, k);   /* 43 */
+  unsigned b = rp_get(a);        /* 50 */
+  unsigned long l = rp_long();   /* 51234H */
+  unsigned c = rp_call_c();      /* 5 + 9 */
+  return a + b + (unsigned)(l >> 16) + (unsigned)l + c + k * 1000;
+}
+"""
+
+    def test_registers_both_ways(self):
+        for model, opt in (("small", "-O0"), ("small", "-Os"), ("large", "-O2")):
+            with self.subTest(model=model, opt=opt):
+                p = Program([self.C], opt, model=model, asm=[self.ASM])
+                lo, _, _ = p.call("test", 3)
+                self.assertEqual(lo, 43 + 50 + 5 + 0x1234 + 14 + 3000)
+
+
+@unittest.skipUnless(CLANG, "clang for C166 not found (set OPENC166_CLANG)")
 class FarHugeTest(unittest.TestCase):
     """_huge (EXTS) and _far (EXTP) pointers on the simulated 5WY19, whose
     flash appears at 0 and at 80000H: reading flash above 64 KB, and
@@ -1268,6 +1437,136 @@ int roundtrip(void) {
         lo, _, s = p.call("roundtrip")
         self.assertEqual(lo, 0x1234 + 0x42 + 1 + 1)
         self.assertEqual(s.read16(p.address("_x")), 0x42)
+
+
+
+@unittest.skipUnless(CLANG, "clang for C166 not found (set OPENC166_CLANG)")
+class FarMemFunctionsTest(unittest.TestCase):
+    """Copies and fills through _far and _huge pointers with near data (the
+    small and tiny models): __builtin_memset/memcpy/memmove, struct
+    assignment and a loop the optimizer turns into memset. The compiler
+    calls __hmemset, __hmemcpy and __hmemmove (_huge pointers), near operands
+    made far through the DPPs; it used to stop with "cannot lower memory
+    intrinsic in address space 1". (memset and friends from <string.h> take
+    near pointers in these models, so C code cannot pass them a far one.)"""
+
+    SOURCE = r"""
+struct S { unsigned char v[40]; };
+struct S a, b;
+void clear(unsigned char _huge *p, unsigned n) { while (n--) *p++ = 0; }
+int test(void) {
+  unsigned char _huge *ha = a.v;
+  unsigned char _far *fb = b.v;
+  struct S _huge *hs = &a;
+  struct S _far *fs = &b;
+  int i, bad = 0;
+  for (i = 0; i < 40; i++) a.v[i] = i + 1;
+  __builtin_memset(fb, 0x5A, 40);             /* _far destination */
+  for (i = 0; i < 40; i++) bad += b.v[i] != 0x5A;
+  __builtin_memcpy(b.v, ha, 40);              /* near <- _huge */
+  for (i = 0; i < 40; i++) bad += b.v[i] != i + 1;
+  __builtin_memmove(ha + 4, ha, 30);          /* overlap, upwards */
+  for (i = 0; i < 30; i++) bad += a.v[i + 4] != i + 1;
+  __builtin_memmove(ha, ha + 4, 30);          /* overlap, downwards */
+  for (i = 0; i < 30; i++) bad += a.v[i] != i + 1;
+  clear(ha + 10, 5);                          /* a loop: memset at -O2 */
+  for (i = 10; i < 15; i++) bad += a.v[i] != 0;
+  bad += a.v[9] != 10 || a.v[15] != 16;
+  *fs = *hs;                                  /* struct copy, both far */
+  for (i = 0; i < 40; i++) bad += b.v[i] != a.v[i];
+  *hs = (struct S){0};                        /* struct zeroing */
+  for (i = 0; i < 40; i++) bad += a.v[i] != 0;
+  return bad;
+}
+"""
+
+    def check(self, opt, **kw):
+        p = Program([self.SOURCE], opt, **kw)
+        self.assertEqual(p.call("test", max_instructions=2000000)[0], 0)
+        asm = p.asm[-1][1]
+        for name in ("___hmemset", "___hmemcpy", "___hmemmove"):
+            self.assertIn(name, asm)
+        return asm
+
+    def test_O0(self):
+        self.check("-O0")
+
+    def test_tiny(self):
+        self.check("-O2", tiny=True)
+
+    # 256 KB of external RAM, which the test maps at 40000H-7FFFFH.
+    BOARD = """{ "format": "openc166-board", "version": 1, "name": "ram", "chip": "c167",
+      "clock_hz": "25MHz", "chip_selects": {
+        "cs0": { "device": "rom", "name": "rom", "image": "$IMAGE" },
+        "cs1": { "device": "ram", "name": "ram", "size": "256K" } } }"""
+
+    BOUNDARIES = r"""
+#include <c166.h>
+#include <reg167.h>
+#define H(a) ((unsigned char _huge *)(unsigned long)(a))
+/* A loop with a long counter: memset with a 32-bit length at -O2. */
+void fill(unsigned char _huge *p, unsigned long n, unsigned char v) {
+  while (n--) *p++ = v;
+}
+static int same(unsigned long at, unsigned n, unsigned char v) {
+  int bad = 0;
+  while (n--) bad += *H(at++) != v;
+  return bad;
+}
+int test(void) {
+  unsigned i;
+  int bad = 0;
+  _diswdt();          /* the 64 KB fill outlasts the watchdog */
+  ADDRSEL1 = 0x0406;  /* 256 KB at 40000H */
+  BUSCON1 = 0x0480;   /* BUSACT1, 16-bit demultiplexed */
+  /* Where an in-page (_far) or in-segment wrap would land. */
+  for (i = 0; i < 0x40; i++) *H(0x40000UL + i) = *H(0x4C000UL + i) = 0xEE;
+  /* A page boundary (44000H) and a segment boundary (50000H). */
+  __builtin_memset(H(0x43FF0UL), 0x11, 0x20);
+  bad += same(0x43FF0UL, 0x20, 0x11) + (*H(0x44010UL) == 0x11);
+  __builtin_memset(H(0x4FFF0UL), 0x22, 0x20);
+  bad += same(0x4FFF0UL, 0x20, 0x22) + (*H(0x50010UL) == 0x22);
+  bad += same(0x40000UL, 0x40, 0xEE) + same(0x4C000UL, 0x40, 0xEE);
+  /* Copies across both, source and destination. */
+  for (i = 0; i < 0x40; i++) *H(0x4FFE0UL + i) = i;
+  __builtin_memcpy(H(0x43FE0UL), H(0x4FFE0UL), 0x40);
+  for (i = 0; i < 0x40; i++) bad += *H(0x43FE0UL + i) != i;
+  /* Overlapping moves across the segment boundary, both ways. */
+  for (i = 0; i < 0x200; i++) *H(0x4FF00UL + i) = i ^ (i >> 8);
+  __builtin_memmove(H(0x4FF10UL), H(0x4FF00UL), 0x100);
+  for (i = 0; i < 0x100; i++) bad += *H(0x4FF10UL + i) != (unsigned char)(i ^ (i >> 8));
+  __builtin_memmove(H(0x4FF00UL), H(0x4FF10UL), 0x100);
+  for (i = 0; i < 0x100; i++) bad += *H(0x4FF00UL + i) != (unsigned char)(i ^ (i >> 8));
+  bad += same(0x40000UL, 0x40, 0xEE) + same(0x4C000UL, 0x40, 0xEE);
+  /* Over 64 KB: 10010H bytes from 48000H, across 50000H. */
+  fill(H(0x48000UL), 0x10010UL, 0x33);
+  bad += same(0x48000UL, 0x10, 0x33) + same(0x4FFF8UL, 0x10, 0x33);
+  bad += same(0x58000UL, 0x10, 0x33) + (*H(0x58010UL) == 0x33);
+  return bad;
+}
+"""
+
+    def boundaries(self, opt):
+        p = Program([self.BOUNDARIES], opt, board=self.BOARD)
+        self.assertEqual(p.call("test", max_instructions=20000000)[0], 0)
+        return p.asm[-1][1]
+
+    def test_boundaries_O0(self):
+        """Fills, copies and moves across a 16 KB page and a 64 KB segment
+        boundary step the whole address (no wrap in the page or segment),
+        and a length over 64 KB is not cut to 16 bits."""
+        self.boundaries("-O0")
+
+    def test_boundaries_O2(self):
+        asm = self.boundaries("-O2")
+        body = asm[asm.index("_fill:"):]
+        self.assertIn("___hmemset", body[: body.index("ENDP")])
+
+    def test_O2(self):
+        asm = self.check("-O2")
+        # clear()'s loop became a call.
+        body = asm[asm.index("_clear:"):]
+        self.assertIn("___hmemset", body[: body.index("ENDP")])
 
 
 @unittest.skipUnless(CLANG, "clang for C166 not found (set OPENC166_CLANG)")
@@ -1799,13 +2098,159 @@ unsigned lerp(unsigned y0, unsigned y1, unsigned f)
         def body(name):
             return asm.split(f"_{name}?F")[1].split("ENDP")[0]
         # No 0/1 values: branches on the words, the high word's sign alone.
-        self.assertRegex(body("q15"), r"JB\tR\d+\.15")
+        self.assertRegex(body("q15"), r"JN?B\tR\d+\.15")
         self.assertNotIn("CMP", body("q15"))
         self.assertNotRegex(body("adslt"), r"MOV\tR\d+, #1\n")
         self.assertRegex(body("abdu"), r"SUB\tR\d+, R\d+\n\tJMP\tcc_NC, [^\n]+\n\tNEG")
         self.assertRegex(body("lerp"), r"SUB\tR\d+, R\d+\n\tJMP\tcc_UGE, [^\n]+\n(;[^\n]*\n)?\tNEG")
         self.assertRegex(body("lim"), r"JB\tR13\.15")
         self.assertEqual(body("lim").count("CMP"), 2)
+
+
+@unittest.skipUnless(CLANG, "clang for C166 not found (set OPENC166_CLANG)")
+class LinearFarTest(unittest.TestCase):
+    """_mkfp(lin & 3FFFH, lin >> 14) of a linear address in a loop is read
+    with EXTS hi, [lo] (no page made), byte by byte."""
+
+    SRC = r"""
+#include <c166.h>
+unsigned char buf[16];
+unsigned run(unsigned start, unsigned n)
+{
+  unsigned char *src = (unsigned char *)0xF800U;   /* DPP3: linear 0F800H */
+  unsigned i, sum = 0;
+  unsigned long lin = 0xF800UL + start;
+  for (i = 0; i < 64; i++) src[i] = (unsigned char)(i * 7 + 3);
+  for (i = 0; i < n; i++, lin++)
+    buf[i] = *(const unsigned char _far *)_mkfp((unsigned)lin & 0x3FFF, (unsigned)(lin >> 14));
+  for (i = 0; i < n; i++) sum = sum * 3 + buf[i];
+  return sum;
+}
+"""
+
+    def test_values(self):
+        p = Program([self.SRC])
+        body = p.asm[-1][1]
+        self.assertIn("EXTS", body)
+        for start, n in ((0, 16), (5, 10), (40, 16), (63, 1)):
+            want = 0
+            for i in range(n):
+                want = (want * 3 + ((start + i) * 7 + 3) % 256) & 0xFFFF
+            self.assertEqual(p.call("run", start, n)[0], want, (start, n))
+
+
+@unittest.skipUnless(CLANG, "clang for C166 not found (set OPENC166_CLANG)")
+class DirectStoresTest(unittest.TestCase):
+    """if (f) a = 0; else b = 0; as a direct store on each path, not one
+    through a selected address (compiler issue 39)."""
+
+    SRC = r"""
+unsigned char a, b;
+unsigned w1, w2;
+unsigned run(unsigned f, unsigned x)
+{
+  a = 5; b = 6; w1 = 7; w2 = 8;
+  if (f & 4) a = 0; else b = 0;
+  if (x > 5) w1 = x; else w2 = x;
+  return a | b << 4 | (w1 + w2) << 8;
+}
+"""
+
+    def test_values(self):
+        p = Program([self.SRC])
+        body = p.asm[-1][1]
+        self.assertIn("MOVB\tNOF _a, ZEROS", body)
+        self.assertIn("MOVB\tNOF _b, ZEROS", body)
+        for f in (0, 4, 0xFFFF):
+            for x in (0, 5, 6, 0x100):
+                a, b, w1, w2 = 5, 6, 7, 8
+                if f & 4: a = 0
+                else: b = 0
+                if x > 5: w1 = x
+                else: w2 = x
+                self.assertEqual(p.call("run", f, x)[0], (a | b << 4 | (w1 + w2) << 8) & 0xFFFF, (f, x))
+
+
+@unittest.skipUnless(CLANG, "clang for C166 not found (set OPENC166_CLANG)")
+class PutBitTest(unittest.TestCase):
+    """_putbit as one instruction: BSET/BCLR for constants, BMOV/BMOVN from
+    a bit of a word in memory or a register, CMP and BMOV from C or Z, and
+    BSET/BCLR on the paths of an || that decides the value."""
+
+    SRC = r"""
+#include <c166.h>
+#define D (*(volatile unsigned *)0xFD7AU)
+#define S (*(volatile unsigned *)0xFD7CU)
+#define TST(w, n) (((w) & (1U << (n))) != 0)
+unsigned run(unsigned k, unsigned a, unsigned b, unsigned s)
+{
+  D = 0x5A5A; S = s;
+  switch (k) {
+  case 0: _putbit(1, D, 0); _putbit(0, D, 1); break;
+  case 1: _putbit(TST(S, 14), D, 3); _putbit(!TST(S, 2), D, 4); break;
+  case 2: _putbit(a < b, D, 5); _putbit(a >= 100, D, 6); break;
+  case 3: _putbit(a == b, D, 7); _putbit(a != 5, D, 8); break;
+  case 4: _putbit(a & 4, D, 9); _putbit((int)a > 0, D, 10); break;
+  case 5: _putbit(!((a & 15) || (b & 0xE00F) || (s & 3)), D, 11); break;
+  }
+  return D;
+}
+"""
+
+    def test_values(self):
+        p = Program([self.SRC])
+        body = p.asm[-1][1]
+        for text in ("BMOV\t0FD7AH.3, 0FD7CH.14", "BMOVN\t0FD7AH.4, 0FD7CH.2",
+                     ", C", ", Z", "BMOV\t0FD7AH.9, R"):
+            self.assertIn(text, body)
+        self.assertNotIn("___c166_putbit", body)
+        def put(w, n, v):
+            return (w | 1 << n) if v else (w & ~(1 << n))
+        vals = [0, 1, 4, 5, 99, 100, 101, 0x8000, 0xFFFF, 0x4004, 0x000F, 0xE000]
+        for k in range(6):
+            for a in vals:
+                for b in (0, 5, 100, 0xFFFF):
+                    for s in (0, 0x4000, 0x0004, 0x4004, 3):
+                        d = 0x5A5A
+                        if k == 0: d = put(put(d, 0, 1), 1, 0)
+                        if k == 1: d = put(put(d, 3, s >> 14 & 1), 4, not s >> 2 & 1)
+                        if k == 2: d = put(put(d, 5, a < b), 6, a >= 100)
+                        if k == 3: d = put(put(d, 7, a == b), 8, a != 5)
+                        if k == 4: d = put(put(d, 9, a & 4), 10, 0 < a < 0x8000)
+                        if k == 5: d = put(d, 11, not (a & 15 or b & 0xE00F or s & 3))
+                        self.assertEqual(p.call("run", k, a, b, s)[0], d, (k, a, b, s))
+
+
+@unittest.skipUnless(CLANG, "clang for C166 not found (set OPENC166_CLANG)")
+class AddCarryConstTest(unittest.TestCase):
+    """x + k overflowing, tested as the ADD's carry with no compare of the
+    sum with x (compiler issue 26 as written in Div_Ratio_U8_Sat)."""
+
+    SRC = r"""
+unsigned char ratio(unsigned a, unsigned b)
+{
+    unsigned q = (unsigned)(((unsigned long)a << 16) / b);
+    if (__builtin_add_overflow(q, 0x80U, &q)) return 0xFF;
+    return q >> 8;
+}
+unsigned sum_below(unsigned q) { unsigned s = q + 1000; return q > s ? 0xFFFF : s; }
+"""
+
+    def test_values(self):
+        p = Program([self.SRC])
+        asm = p.asm[-1][1]
+        body = asm.split("_ratio?F")[1].split("ENDP")[0]
+        self.assertIn("ADD\tR4, #128", body)
+        self.assertNotIn("CMP", body)
+        for a, b in ((1, 2), (0x7F, 0x80), (0x7FC0, 0x8000), (0xFFFF, 0xFFFF), (5, 0x1000), (0xFF7F, 0xFFFF)):
+            if a >= b:
+                continue
+            q = (a << 16) // b
+            want = 0xFF if q + 0x80 > 0xFFFF else ((q + 0x80) >> 8) & 0xFF
+            self.assertEqual(p.call("ratio", a, b)[0] & 0xFF, want, (a, b))
+        for q in (0, 1, 0xFC17, 0xFC18, 0xFC19, 0xFFFF):
+            want = 0xFFFF if q + 1000 > 0xFFFF else q + 1000
+            self.assertEqual(p.call("sum_below", q)[0], want, q)
 
 
 @unittest.skipUnless(CLANG, "clang for C166 not found (set OPENC166_CLANG)")

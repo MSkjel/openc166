@@ -20,7 +20,7 @@ _memmove:
 	ADD	R5, #1
 	CMPD1	R14, #1
 	JMP	cc_NE, ?LBB0_3
-	JMP	cc_UC, ?LBB0_7
+	RET
 ?LBB0_4:
 	CMP	R14, #0
 	JMP	cc_EQ, ?LBB0_7

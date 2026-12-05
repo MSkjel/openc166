@@ -214,6 +214,8 @@ _declare("oc166_sim_instructions", _u64, _p)
 _declare("oc166_sim_cycles", _u64, _p)
 _declare("oc166_sim_clock_hz", _u32, _p)
 _declare("oc166_sim_gpr", _u16, _p, _int)
+_declare("oc166_sim_gprs", None, _p, ctypes.POINTER(_u16))
+_declare("oc166_sim_sfrs", None, _p, ctypes.POINTER(_u32), ctypes.POINTER(_u16), _size)
 _declare("oc166_sim_set_gpr", None, _p, _int, _u16)
 _declare("oc166_sim_sfr", _u16, _p, _u32)
 _declare("oc166_sim_set_sfr", None, _p, _u32, _u16)
@@ -252,6 +254,7 @@ _declare("oc166_sim_capcom_edge", _int, _p, _int, _int)
 _declare("oc166_sim_capcom_output", _int, _p, _int)
 _declare("oc166_sim_set_ssc_handler", _int, _p, SSC_FN, ctypes.c_void_p)
 _declare("oc166_sim_set_chip_select", _int, _p, _int, _str, READ_FN, WRITE_FN, ctypes.c_void_p)
+_declare("oc166_sim_set_chip_select_ex", _int, _p, _int, _str, READ_FN, WRITE_FN, READ_FN, WRITE_FN, ctypes.c_void_p)
 
 if lib.oc166_api_version() != API_VERSION:
     raise ImportError(
