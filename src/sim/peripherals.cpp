@@ -1037,7 +1037,9 @@ void Ports::attach(Machine& m) {
     }
 }
 
-void Ports::reset(bool) {
+// Pins driven from outside are the board's: a CPU reset leaves them.
+void Ports::reset(bool power_on) {
+    if (!power_on) return;
     driven_ = {};
     level_ = {};
 }

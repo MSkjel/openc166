@@ -337,9 +337,9 @@ private:
 };
 
 // Ports P2, P3, P4, P6, P7, P8: input pins driven from outside (read back by
-// the CPU where DPx.y = 0, routed to CAPCOM, T0IN, T3IN, T7IN and CAPIN) and a
-// log of every change of the output latches, from the CPU or from CAPCOM; P2
-// changes go to the ignition feedback.
+// the CPU where DPx.y = 0, routed to CAPCOM, T0IN, T3IN, T7IN and CAPIN; kept
+// over a CPU reset) and a log of every change of the output latches, from the
+// CPU or from CAPCOM; P2 changes go to the ignition feedback.
 class Ports final : public Device {
 public:
     struct Change {
