@@ -462,6 +462,30 @@ size_t oc166_sim_port_log(oc166_sim* s, uint64_t* cycle, uint8_t* port, uint16_t
     return n;
 }
 
+int oc166_sim_coil_feedback(oc166_sim* s, int ch, uint32_t cycles) {
+    if (!s) return -1;
+    auto* ign = s->machine->find_device<IgnitionFeedback>();
+    if (!ign || ch < 0 || ch > 15) return -1;
+    ign->set_burn(ch, cycles);
+    return 0;
+}
+
+int oc166_sim_coil_current(oc166_sim* s, int adc_ch, uint32_t tau_cycles, uint16_t coils) {
+    if (!s) return -1;
+    auto* ign = s->machine->find_device<IgnitionFeedback>();
+    if (!ign || adc_ch < -1 || adc_ch > 15) return -1;
+    ign->set_current(adc_ch, tau_cycles, coils);
+    return 0;
+}
+
+int oc166_sim_coil_sat(oc166_sim* s, int ch, uint16_t counts) {
+    if (!s) return -1;
+    auto* ign = s->machine->find_device<IgnitionFeedback>();
+    if (!ign || ch < 0 || ch > 15) return -1;
+    ign->set_sat(ch, counts);
+    return 0;
+}
+
 int oc166_sim_ssc_slave(oc166_sim* s, uint16_t in) {
     return guarded([&] {
         if (!s) return -1;

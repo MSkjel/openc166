@@ -545,6 +545,15 @@ OC166_API int oc166_sim_ssc_slave(oc166_sim *s, uint16_t in);
  * Returns the number written. */
 OC166_API size_t oc166_sim_port_log(oc166_sim *s, uint64_t *cycle, uint8_t *port, uint16_t *value,
                                     size_t size);
+/* Ignition feedback (board): when compare channel 'ch' (P2.ch) goes low, T3IN
+ * (P3.6) is high for 'cycles' (0: no pulse). Returns 0, or -1. */
+OC166_API int oc166_sim_coil_feedback(oc166_sim *s, int ch, uint32_t cycles);
+/* Coil primary current on A/D channel 'adc_ch' (-1: none), held from the last
+ * spark of the coil outputs P2.ch in 'coils' (bit ch): sat(ch) * (1 -
+ * e^(-t / tau)) for the dwell t (P2.ch high before it fell). Returns 0, or -1. */
+OC166_API int oc166_sim_coil_current(oc166_sim *s, int adc_ch, uint32_t tau_cycles, uint16_t coils);
+/* Current of coil 'ch' at a long dwell, in A/D counts (0: none). */
+OC166_API int oc166_sim_coil_sat(oc166_sim *s, int ch, uint16_t counts);
 
 /* SSC: the word the device on the other end answers when 'sent' is shifted
  * out, given port P6 (chip selects). Without a handler it answers 0. */

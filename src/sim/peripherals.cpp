@@ -2,6 +2,7 @@
 #include "sim/peripherals.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace oc166::sim {
 
@@ -726,7 +727,9 @@ void Adc::reset(bool power_on) {
 
 void Adc::event(Machine& m, std::uint32_t) {
     std::uint16_t con = m.sfr_get(ADCON);
-    m.sfr_set(ADDAT, static_cast<std::uint16_t>((channel_ << 12) | inputs_[static_cast<std::size_t>(channel_)]));
+    std::uint16_t v = inputs_[static_cast<std::size_t>(channel_)];
+    if (auto* ign = m.find_device<IgnitionFeedback>()) ign->current(channel_, &v);
+    m.sfr_set(ADDAT, static_cast<std::uint16_t>((channel_ << 12) | v));
     set_ir(m, ADCIC);
     const int mode = (con >> 4) & 3;  // 0 single, 1 continuous, 2 scan, 3 continuous scan
     bool more = false;
@@ -860,6 +863,154 @@ void Ssc::load(StateReader& r) {
     r.get(transfers_);
 }
 
+// ---- GPT1 T3 ---------------------------------------------------------------
+
+namespace {
+constexpr Addr T3 = 0xFE42, T3CON = 0xFF42;
+constexpr std::uint16_t kT3R = 1u << 6;
+}  // namespace
+
+bool Gpt1T3::counting() const {
+    if (!(con_ & kT3R)) return false;
+    const int mode = (con_ >> 3) & 7;
+    return mode == 0 || (mode == 2 && !pin_) || (mode == 3 && pin_);
+}
+
+std::uint16_t Gpt1T3::value(const Machine& m) const {
+    if (!counting()) return base_;
+    const std::uint64_t c = carry_ + (m.cycles() - since_);
+    return static_cast<std::uint16_t>(base_ + (c >> ((con_ & 7) + 3)));
+}
+
+void Gpt1T3::rebase(Machine& m) {
+    if (counting()) {
+        const int shift = (con_ & 7) + 3;
+        const std::uint64_t c = carry_ + (m.cycles() - since_);
+        base_ = static_cast<std::uint16_t>(base_ + (c >> shift));
+        carry_ = c & ((1ull << shift) - 1);
+    }
+    since_ = m.cycles();
+}
+
+void Gpt1T3::attach(Machine& m) {
+    SfrHook v;
+    v.read = [this](Machine& mm, Addr, std::uint16_t) { return value(mm); };
+    v.write = [this](Machine& mm, Addr, std::uint16_t, std::uint16_t x) {
+        base_ = x;
+        carry_ = 0;
+        since_ = mm.cycles();
+    };
+    m.set_hook(T3, v);
+    SfrHook con;
+    con.write = [this](Machine& mm, Addr, std::uint16_t, std::uint16_t x) {
+        rebase(mm);
+        con_ = x;
+    };
+    m.set_hook(T3CON, con);
+}
+
+void Gpt1T3::reset(bool) {
+    base_ = 0;
+    since_ = carry_ = 0;
+    con_ = 0;
+}
+
+void Gpt1T3::gate_edge(Machine& m, bool level) {
+    rebase(m);
+    pin_ = level;
+}
+
+void Gpt1T3::save(StateWriter& w) const {
+    w.put(base_);
+    w.put(since_);
+    w.put(carry_);
+    w.put(con_);
+    w.put(pin_);
+}
+
+void Gpt1T3::load(StateReader& r) {
+    r.get(base_);
+    r.get(since_);
+    r.get(carry_);
+    r.get(con_);
+    r.get(pin_);
+}
+
+// ---- ignition feedback (board) ---------------------------------------------
+
+void IgnitionFeedback::reset(bool) {
+    charging_ = 0;
+    if (burn_end_ > m_->cycles()) {
+        burn_end_ = 0;
+        if (auto* ports = m_->find_device<Ports>()) ports->drive(*m_, 3, 6, false);
+    }
+}
+
+void IgnitionFeedback::edge(Machine& m, int ch, bool level) {
+    const auto c = static_cast<std::size_t>(ch);
+    const std::uint16_t b = static_cast<std::uint16_t>(1u << ch);
+    if (level) {
+        charging_ |= b;
+        rose_[c] = m.cycles();
+        return;
+    }
+    if (charging_ & coils_ & b) {
+        const double i = sat_[c] * -std::expm1(-static_cast<double>(m.cycles() - rose_[c]) / tau_);
+        held_ = static_cast<std::uint16_t>(std::min(1023.0, std::floor(i + 0.5)));
+    }
+    charging_ &= static_cast<std::uint16_t>(~b);
+    auto* ports = m.find_device<Ports>();
+    if (!burn_[c] || !ports) return;
+    burn_end_ = std::max(burn_end_, m.cycles() + burn_[c]);
+    ports->drive(m, 3, 6, true);
+    m.cancel(*this, 0);
+    m.schedule(*this, burn_end_ - m.cycles(), 0);
+}
+
+void IgnitionFeedback::event(Machine& m, std::uint32_t) {
+    if (auto* ports = m.find_device<Ports>()) ports->drive(m, 3, 6, false);
+}
+
+void IgnitionFeedback::set_burn(int ch, std::uint32_t cycles) { burn_.at(static_cast<std::size_t>(ch)) = cycles; }
+
+void IgnitionFeedback::set_current(int adc_ch, std::uint32_t tau_cycles, std::uint16_t coils) {
+    adc_ch_ = adc_ch;
+    tau_ = std::max<std::uint32_t>(tau_cycles, 1);
+    coils_ = coils;
+}
+
+void IgnitionFeedback::set_sat(int ch, std::uint16_t counts) { sat_.at(static_cast<std::size_t>(ch)) = counts; }
+
+bool IgnitionFeedback::current(int adc_ch, std::uint16_t* value) const {
+    if (adc_ch != adc_ch_) return false;
+    *value = held_;
+    return true;
+}
+
+void IgnitionFeedback::save(StateWriter& w) const {
+    w.put(burn_);
+    w.put(sat_);
+    w.put(rose_);
+    w.put(charging_);
+    w.put(held_);
+    w.put(coils_);
+    w.put(burn_end_);
+    w.put(adc_ch_);
+    w.put(tau_);
+}
+
+void IgnitionFeedback::load(StateReader& r) {
+    r.get(burn_);
+    r.get(sat_);
+    r.get(rose_);
+    r.get(charging_);
+    r.get(held_);
+    r.get(coils_);
+    r.get(burn_end_);
+    r.get(adc_ch_);
+    r.get(tau_);
+}
+
 // ---- Ports -----------------------------------------------------------------
 
 namespace {
@@ -877,7 +1028,9 @@ void Ports::attach(Machine& m) {
             return static_cast<std::uint16_t>((stored & ~in) | (level_[static_cast<std::size_t>(p)] & in));
         };
         h.write = [this, p](Machine& mm, Addr, std::uint16_t old, std::uint16_t v) {
-            if (v != old) log_.push_back({mm.cycles(), static_cast<std::uint8_t>(p), v});
+            if (v == old) return;
+            log_.push_back({mm.cycles(), static_cast<std::uint8_t>(p), v});
+            if (p == 2) coil_edges(mm, old, v);
         };
         m.set_hook(kPort[p], h);
         m.set_hook(kPort[p] + 2, SfrHook{});  // DPx
@@ -887,6 +1040,15 @@ void Ports::attach(Machine& m) {
 void Ports::reset(bool) {
     driven_ = {};
     level_ = {};
+}
+
+void Ports::coil_edges(Machine& m, std::uint16_t old, std::uint16_t v) {
+    auto* ign = m.find_device<IgnitionFeedback>();
+    if (!ign) return;
+    for (std::uint16_t d = static_cast<std::uint16_t>(old ^ v); d; d = static_cast<std::uint16_t>(d & (d - 1))) {
+        const int bit = __builtin_ctz(d);
+        ign->edge(m, bit, (v >> bit & 1u) != 0);
+    }
 }
 
 bool Ports::drive(Machine& m, int port, int bit, bool level) {
@@ -910,6 +1072,8 @@ void Ports::route(Machine& m, int port, int bit, bool rising) {
     }
     if (port == 3 && bit == 0 && cc) cc->count_input(m, 0, rising);  // T0IN
     if (port == 3 && bit == 2 && gpt) gpt->capin_edge(m, rising);   // CAPIN
+    if (port == 3 && bit == 6)
+        if (auto* t3 = m.find_device<Gpt1T3>()) t3->gate_edge(m, rising);  // T3IN
     if (port == 7 && bit >= 4 && cc) cc->input_edge(m, 24 + bit, rising);
     if (port == 8 && cc) cc->input_edge(m, 16 + bit, rising);
 }
@@ -922,6 +1086,7 @@ void Ports::latch(Machine& m, int port, int bit, bool level) {
     if (v == old) return;
     m.sfr_set(a, v);
     log_.push_back({m.cycles(), static_cast<std::uint8_t>(port), v});
+    if (port == 2) coil_edges(m, old, v);
 }
 
 std::vector<Ports::Change> Ports::drain() {
@@ -947,6 +1112,8 @@ void add_c167_peripherals(Board& b) {
     b.devices.push_back(std::make_shared<Gpt2>());
     b.devices.push_back(std::make_shared<Adc>());
     b.devices.push_back(std::make_shared<Ssc>());
+    b.devices.push_back(std::make_shared<Gpt1T3>());
+    b.devices.push_back(std::make_shared<IgnitionFeedback>());
     b.devices.push_back(std::make_shared<Ports>());
 }
 

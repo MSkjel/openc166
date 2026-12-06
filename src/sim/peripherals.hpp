@@ -267,9 +267,79 @@ private:
     std::uint64_t transfers_ = 0;
 };
 
+// GPT1 T3 in timer or gated timer mode (fCPU / (8 * 2^T3I), up; T3M 2: counts
+// while T3IN (P3.6) is low, 3: while high). T2 and T4 are not modelled (the
+// harness makes the T4 interrupt), nor T3 counter mode, T3UD/T3UDE, T3OTL or
+// the T3 interrupt.
+class Gpt1T3 final : public Device {
+public:
+    std::string name() const override { return "GPT1-T3"; }
+    std::uint8_t read8(Addr) override { return 0xFF; }
+    void write8(Addr, std::uint8_t) override {}
+    void attach(Machine& m) override;
+    void reset(bool power_on) override;
+    void save(StateWriter& w) const override;
+    void load(StateReader& r) override;
+
+    // An edge on T3IN (P3.6).
+    void gate_edge(Machine& m, bool level);
+
+private:
+    bool counting() const;
+    std::uint16_t value(const Machine& m) const;
+    void rebase(Machine& m);
+    std::uint16_t base_ = 0;
+    std::uint64_t since_ = 0;   // cycle the count runs from (while counting)
+    std::uint64_t carry_ = 0;   // cycles counted before 'since_', below one tick
+    std::uint16_t con_ = 0;
+    bool pin_ = false;
+};
+
+// Board: ignition coil drivers on the compare outputs P2.ch (high: the coil
+// charges, falling: the spark), inert until the host sets them up.
+// Burn feedback: after a spark of a channel with a burn time, T3IN (P3.6) is
+// high for that time (later sparks extend it; a CPU reset ends it).
+// Primary current: an A/D channel reads it held from the last spark of the
+// coil outputs set up (a sample and hold at the switch-off): sat * (1 -
+// e^(-t / tau)), t the dwell (the time the output was high), sat the coil's
+// current at a long dwell in counts (battery voltage / primary resistance
+// through the sense; 0: no current).
+class IgnitionFeedback final : public Device {
+public:
+    std::string name() const override { return "ignition feedback"; }
+    std::uint8_t read8(Addr) override { return 0xFF; }
+    void write8(Addr, std::uint8_t) override {}
+    void attach(Machine& m) override { m_ = &m; }
+    void reset(bool power_on) override;
+    void save(StateWriter& w) const override;
+    void load(StateReader& r) override;
+    void event(Machine& m, std::uint32_t tag) override;
+
+    // P2.ch changed to 'level' (compare output or CPU write).
+    void edge(Machine& m, int ch, bool level);
+    void set_burn(int ch, std::uint32_t cycles);
+    void set_current(int adc_ch, std::uint32_t tau_cycles, std::uint16_t coils);
+    void set_sat(int ch, std::uint16_t counts);
+    // The current channel's value now, if 'adc_ch' is it.
+    bool current(int adc_ch, std::uint16_t* value) const;
+
+private:
+    Machine* m_ = nullptr;
+    std::array<std::uint32_t, 16> burn_{};
+    std::array<std::uint16_t, 16> sat_{};
+    std::array<std::uint64_t, 16> rose_{};
+    std::uint16_t charging_ = 0;
+    std::uint16_t held_ = 0;
+    std::uint16_t coils_ = 0;
+    std::uint64_t burn_end_ = 0;
+    int adc_ch_ = -1;
+    std::uint32_t tau_ = 1;
+};
+
 // Ports P2, P3, P4, P6, P7, P8: input pins driven from outside (read back by
-// the CPU where DPx.y = 0, routed to CAPCOM, T0IN, T7IN and CAPIN) and a log
-// of every change of the output latches, from the CPU or from CAPCOM.
+// the CPU where DPx.y = 0, routed to CAPCOM, T0IN, T3IN, T7IN and CAPIN) and a
+// log of every change of the output latches, from the CPU or from CAPCOM; P2
+// changes go to the ignition feedback.
 class Ports final : public Device {
 public:
     struct Change {
@@ -294,6 +364,7 @@ public:
 
 private:
     void route(Machine& m, int port, int bit, bool rising);
+    void coil_edges(Machine& m, std::uint16_t old, std::uint16_t v);
     std::array<std::uint16_t, 9> driven_{};
     std::array<std::uint16_t, 9> level_{};
     std::vector<Change> log_;
