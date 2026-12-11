@@ -1019,6 +1019,7 @@ constexpr Addr kPort[9] = {0, 0, 0xFFC0, 0xFFC4, 0xFFC8, 0, 0xFFCC, 0xFFD0, 0xFF
 }  // namespace
 
 void Ports::attach(Machine& m) {
+    m_ = &m;
     for (int p = 0; p < 9; ++p) {
         if (!kPort[p]) continue;
         SfrHook h;
@@ -1030,6 +1031,7 @@ void Ports::attach(Machine& m) {
         h.write = [this, p](Machine& mm, Addr, std::uint16_t old, std::uint16_t v) {
             if (v == old) return;
             log_.push_back({mm.cycles(), static_cast<std::uint8_t>(p), v});
+            out_[static_cast<std::size_t>(p)] = v;
             if (p == 2) coil_edges(mm, old, v);
         };
         m.set_hook(kPort[p], h);
@@ -1037,8 +1039,18 @@ void Ports::attach(Machine& m) {
     }
 }
 
-// Pins driven from outside are the board's: a CPU reset leaves them.
+// Pins driven from outside are the board's: a CPU reset leaves them. The output latches go to their reset value 0
+// (the registers are cleared before the devices' reset): logged as a change, a coil's falling edge on P2.
 void Ports::reset(bool power_on) {
+    if (!power_on && m_) {
+        for (int p = 0; p < 9; ++p) {
+            const auto i = static_cast<std::size_t>(p);
+            if (!kPort[p] || !out_[i]) continue;
+            log_.push_back({m_->cycles(), static_cast<std::uint8_t>(p), 0});
+            if (p == 2) coil_edges(*m_, out_[i], 0);
+        }
+    }
+    out_ = {};
     if (!power_on) return;
     driven_ = {};
     level_ = {};
@@ -1088,6 +1100,7 @@ void Ports::latch(Machine& m, int port, int bit, bool level) {
     if (v == old) return;
     m.sfr_set(a, v);
     log_.push_back({m.cycles(), static_cast<std::uint8_t>(port), v});
+    out_[static_cast<std::size_t>(port)] = v;
     if (port == 2) coil_edges(m, old, v);
 }
 
@@ -1100,11 +1113,13 @@ std::vector<Ports::Change> Ports::drain() {
 void Ports::save(StateWriter& w) const {
     w.put(driven_);
     w.put(level_);
+    w.put(out_);
 }
 
 void Ports::load(StateReader& r) {
     r.get(driven_);
     r.get(level_);
+    r.get(out_);
 }
 
 void add_c167_peripherals(Board& b) {

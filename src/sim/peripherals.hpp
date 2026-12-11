@@ -367,7 +367,9 @@ private:
     void coil_edges(Machine& m, std::uint16_t old, std::uint16_t v);
     std::array<std::uint16_t, 9> driven_{};
     std::array<std::uint16_t, 9> level_{};
+    std::array<std::uint16_t, 9> out_{};   // the output latches as last logged
     std::vector<Change> log_;
+    Machine* m_ = nullptr;
 };
 
 // The peripherals above, added to a board with the C167's addresses.

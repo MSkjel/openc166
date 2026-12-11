@@ -397,3 +397,22 @@ TEST_CASE("ADC: the inputs are outside the chip and survive a reset") {
         CHECK(adc->input(5) == 0x2FF);
     }
 }
+
+TEST_CASE("Ports: a CPU reset logs the output latches' reset; driven inputs keep their level") {
+    auto m = load("MOV DP2, #0040H\nMOV P2, #0040H\n");
+    auto* ports = m->find_device<Ports>();
+    REQUIRE(ports->drive(*m, 2, 15, true));
+    m->run(10);
+    auto before = ports->drain();
+    REQUIRE(!before.empty());
+    CHECK(before.back().port == 2);
+    CHECK(before.back().value == 0x0040);
+    m->reset(Machine::ResetKind::Watchdog);
+    auto after = ports->drain();
+    REQUIRE(after.size() == 1);
+    CHECK(after[0].port == 2);
+    CHECK(after[0].value == 0);
+    CHECK((m->read16(0xFFC0) & 0x8000) != 0);  // P2.15 driven high: read back while DP2.15 = 0
+    m->reset(Machine::ResetKind::Software);
+    CHECK(ports->drain().empty());              // nothing set since
+}
