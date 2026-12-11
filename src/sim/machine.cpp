@@ -865,11 +865,13 @@ void Machine::check_irq() {
     irq_dirty_ = false;
     irq_best_ = -1;
     irq_best_level_ = -1;
+    irq_wake_ = false;
     for (std::size_t i = 0; i < board_.interrupts.size(); ++i) {
         const std::uint16_t ic = sfr_get(board_.interrupts[i].ic);
         if ((ic & 0xC0) != 0xC0) continue;
+        irq_wake_ = true;
         const int prio = ic & 0x3F;  // ILVL and GLVL
-        if ((prio >> 2) == 0) continue;
+        if ((prio >> 2) == 0) continue;  // never taken, but it ends IDLE
         if (prio > irq_best_level_) {
             irq_best_level_ = prio;
             irq_best_ = static_cast<int>(i);
@@ -951,6 +953,7 @@ Snapshot Machine::save() const {
     w.put(ext_.atomic);
     w.put(einit_);
     w.put(idle_);
+    w.put(idle_pc_);
     w.put(pwrdn_);
     w.put(pending_traps_);
     w.bytes(iram_);
@@ -984,6 +987,7 @@ void Machine::load(const Snapshot& s, bool replay) {
     r.get(ext_.atomic);
     r.get(einit_);
     r.get(idle_);
+    r.get(idle_pc_);
     r.get(pwrdn_);
     r.get(pending_traps_);
     r.bytes(iram_);

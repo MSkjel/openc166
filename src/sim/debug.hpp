@@ -117,9 +117,10 @@ public:
     void add_host_timer(std::uint64_t due, HostAction action);
 
 private:
-    // Runs single machine steps until an instruction completes; returns the
-    // stop. 'stop_at_breakpoints' is off while replaying.
-    Stop raw_step(bool stop_at_breakpoints, bool skip_current_breakpoint);
+    // Runs single machine steps until an instruction completes (idle: no
+    // later than cycle 'until'); returns the stop. 'stop_at_breakpoints' is
+    // off while replaying.
+    Stop raw_step(bool stop_at_breakpoints, bool skip_current_breakpoint, std::uint64_t until = ~std::uint64_t{0});
     void checkpoint();
     void checkpoint_due(std::uint64_t instructions);
     // Runs on towards cycle 'cycle' and instruction count 'end': plain

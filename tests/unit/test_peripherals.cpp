@@ -416,3 +416,72 @@ TEST_CASE("Ports: a CPU reset logs the output latches' reset; driven inputs keep
     m->reset(Machine::ResetKind::Software);
     CHECK(ports->drain().empty());              // nothing set since
 }
+
+namespace {
+
+// Sets up T1 at fCPU / 8 from 0FFF0H (reload 0FF00H, overflow after 16 * 8
+// cycles), T1IE and CC10IE (captures falling edges on T1) and a level 1
+// request on T2IE, with IEN off, then IDLE; after it reads T1 into R5 and
+// the request flags into R6.
+std::unique_ptr<Machine> idle_load(bool t1) {
+    return load(std::string("MOV T1REL, #0FF00H\nMOV T1, #0FFF0H\nMOV CCM2, #0A00H\n") +
+                "MOV T1IC, #44H\nMOV CC10IC, #44H\nMOV T2IC, #44H\n" + (t1 ? "BSET T1R\n" : "") +
+                "IDLE\nMOV R5, T1\nMOV R6, T1IC\n");
+}
+
+}  // namespace
+
+TEST_CASE("IDLE: the clock runs to the next event; the request wakes the CPU at its cycle") {
+    auto m = idle_load(true);
+    for (int i = 0; i < 100 && !m->idle(); ++i) m->step();
+    REQUIRE(m->idle());
+    const std::uint64_t n = m->instructions(), c0 = m->cycles();
+    m->run_to(c0 + 1000000, n + 2);
+    CHECK(m->gpr(5) == 0xFF00);  // read in the cycle T1 overflowed
+    CHECK((m->gpr(6) & 0x80) != 0);
+    CHECK(m->cycles() - c0 < 16 * 8 + 16);
+}
+
+TEST_CASE("IDLE: a run to a cycle stops there; host timers and input edges wake the CPU at their cycle") {
+    {
+        auto m = idle_load(false);
+        Debugger d(*m);
+        for (int i = 0; i < 100 && !m->idle(); ++i) m->step();
+        REQUIRE(m->idle());
+        const std::uint64_t c0 = m->cycles(), n = m->instructions();
+        d.run_until_cycle(c0 + 5000);
+        CHECK(m->cycles() == c0 + 5000);
+        CHECK(m->idle());
+        CHECK(m->instructions() == n);
+        // A host timer at c0 + 10000: applied when the clock is there, the CPU wakes in that cycle.
+        const std::uint64_t due = c0 + 10000;
+        d.add_host_timer(due, [](Machine& mm, std::uint64_t) -> std::uint64_t {
+            mm.request_interrupt(0xFF60);  // T2IC
+            return 0;
+        });
+        d.run_until_cycle(due);
+        CHECK(m->cycles() == due);
+        CHECK(m->instructions() == n);
+        CHECK((m->sfr_get(0xFF60) & 0x80) != 0);
+        m->step();
+        CHECK(!m->idle());
+        CHECK(m->cycles() == due);
+        m->step();
+        CHECK(m->cycles() == due + 4);
+        CHECK(m->instructions() == n + 1);
+    }
+    // An input edge the host gives at a cycle reached by a run.
+    auto m = idle_load(false);
+    Debugger d(*m);
+    for (int i = 0; i < 100 && !m->idle(); ++i) m->step();
+    const std::uint64_t c1 = m->cycles() + 7777;
+    d.run_until_cycle(c1);
+    REQUIRE(m->idle());
+    m->find_device<Capcom>()->input_edge(*m, 10, false);
+    m->step();
+    CHECK(!m->idle());
+    CHECK(m->cycles() == c1);
+    m->step();
+    CHECK(m->cycles() == c1 + 4);
+    CHECK(m->gpr(5) == m->sfr_get(0xFE94));  // T1 (stopped) as captured
+}

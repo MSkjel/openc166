@@ -378,7 +378,7 @@ enum class Stop : std::uint8_t {
     Watchpoint,   // a data watchpoint matched (after the instruction)
     Unmodelled,   // an unmodelled register or address was accessed (stop_on_unmodelled)
     PowerDown,    // PWRDN: only a reset continues
-    Idle,         // IDLE with no interrupt that could wake the CPU
+    Idle,         // IDLE with no event that could wake the CPU
     Halted,       // a client asked to stop (request_stop)
     Undefined,    // an undefined opcode with stop_on_undefined set
 };
@@ -430,17 +430,17 @@ public:
     // watchdog cause.
     enum class ResetKind : std::uint8_t { PowerOn, Software, Watchdog, Hardware };
     void reset(ResetKind kind = ResetKind::PowerOn);
-    // Executes one instruction (or takes one interrupt or trap, or idles one
-    // tick). An EXT or ATOMIC sequence is not split by interrupts, but each
-    // of its instructions is a step.
-    Stop step();
+    // Executes one instruction (or takes one interrupt or trap, or idles to
+    // the next event, no later than cycle 'until'). An EXT or ATOMIC sequence
+    // is not split by interrupts, but each of its instructions is a step.
+    Stop step(std::uint64_t until = ~std::uint64_t{0});
     // Runs up to 'max_instructions' (0: no limit) until a stop.
     Stop run(std::uint64_t max_instructions);
     // Runs instructions while each one would be a whole step() on its own
-    // (no interrupt, trap, idle or stop before it, no possible breakpoint
-    // at it, a defined opcode), until the clock reaches 'cycle' or the count
-    // 'instructions'. Returns a stop raised by one of them (a watchpoint),
-    // else Stop::None; step() takes over where it ends.
+    // (no interrupt, trap or stop before it, no possible breakpoint at it, a
+    // defined opcode), and idles where step() would, until the clock reaches
+    // 'cycle' or the count 'instructions'. Returns a stop raised by one of
+    // them (a watchpoint), else Stop::None; step() takes over where it ends.
     Stop run_to(std::uint64_t cycle, std::uint64_t instructions);
     void request_stop() {
         stop_requested_ = true;
@@ -583,7 +583,8 @@ public:
     // Execution profile of the code in [start, start + size) (start even):
     // per instruction word, the instructions started there and the cycles
     // they took (bus wait states and a taken branch's extra cycles
-    // included, interrupt and trap entries not). Starts from zero; size 0
+    // included, interrupt and trap entries not; the time idle at the IDLE
+    // instruction). Starts from zero; size 0
     // turns it off. Not in snapshots: a load or a replay adds to it.
     struct ExecCount {
         std::uint64_t count = 0;
@@ -758,6 +759,16 @@ private:
     void push(std::uint16_t v);
     std::uint16_t pop();
     void check_irq();
+    // take_interrupt() would take the pending request now (IEN, its level
+    // above ILVL, no EXT or ATOMIC sequence), after check_irq().
+    bool irq_takes() const {
+        const std::uint16_t p = psw();
+        return irq_best_ >= 0 && (p & static_cast<std::uint16_t>(Psw::IEN)) && ext_.left == 0 &&
+               (irq_best_level_ >> 2) > (p >> 12);
+    }
+    // In IDLE with no request that ends it: the clock runs to the next event,
+    // no later than 'until'; false if there is none and no limit.
+    bool sleep(std::uint64_t until);
     void watchdog_reload();
     void watchdog_schedule();
 
@@ -808,6 +819,8 @@ private:
     }
     int irq_best_ = -1;  // index into board_.interrupts of the best pending request
     int irq_best_level_ = 0;
+    bool irq_wake_ = false;  // a request is pending and enabled (IR, IE), on any level: it ends IDLE
+    Addr idle_pc_ = 0;       // the IDLE instruction (the execution profile counts the time idle there)
     std::vector<int> ic_index_;  // per SFR/ESFR word: interrupt source, or -1 (512 entries)
     // Per SFR/ESFR word (sfr_index): an IC register; a register that moves
     // the bus routing (SYSCON, XPERCON, BUSCONx, ADDRSELx).

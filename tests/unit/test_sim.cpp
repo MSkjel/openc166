@@ -351,6 +351,127 @@ TEST_CASE("sim: PEC transfer") {
     CHECK((m->sfr_get(0xFF60) & 0x80) == 0);  // the request was served
 }
 
+namespace {
+constexpr Addr kT2IC = 0xFF60;
+
+// Steps until the CPU is idle.
+void run_to_idle(Machine& m) {
+    for (int i = 0; i < 100 && !m.idle(); ++i) m.step();
+    REQUIRE(m.idle());
+}
+
+// Steps while the CPU is idle (at most 'limit' steps); returns the steps.
+int sleep_steps(Machine& m, int limit = 100) {
+    int n = 0;
+    while (m.idle() && n < limit) {
+        m.step();
+        ++n;
+    }
+    return n;
+}
+}  // namespace
+
+TEST_CASE("sim: IDLE ends on an enabled request whatever IEN and ILVL; the CPU goes on after it") {
+    // UM 20.1: with IEN off the request is not taken and stays pending.
+    auto m = load("DISWDT\nMOV T2IC, #44H\nMOV R4, #0\nIDLE\nMOV R4, #1\n");  // IE, ILVL 1
+    run_to_idle(*m);
+    m->run(10);  // no event: nothing wakes it
+    CHECK(m->idle());
+    CHECK(m->gpr(4) == 0);
+    const std::uint64_t n = m->instructions();
+    m->request_interrupt(kT2IC);
+    finish(*m);
+    CHECK(m->gpr(4) == 1);
+    CHECK(m->instructions() == n + 2);
+    CHECK((m->sfr_get(kT2IC) & 0x80) != 0);
+    CHECK((m->psw() & 0x800) == 0);
+
+    // IEN on, the request at ILVL 0 (never taken) or at the CPU's level: not taken either.
+    for (const char* setup : {"BSET IEN\nMOV T2IC, #40H\n", "BSET IEN\nBFLDH PSW, #0F0H, #20H\nMOV T2IC, #48H\n"}) {
+        m = load(std::string("DISWDT\n") + setup + "MOV R4, #0\nIDLE\nMOV R4, #1\n");
+        run_to_idle(*m);
+        m->request_interrupt(kT2IC);
+        finish(*m);
+        CHECK(m->gpr(4) == 1);
+        CHECK((m->sfr_get(kT2IC) & 0x80) != 0);
+    }
+}
+
+TEST_CASE("sim: IDLE: a request taken runs its handler, whose RETI returns after IDLE") {
+    auto m = load("DISWDT\nMOV T2IC, #44H\nBSET IEN\nMOV R4, #0\nIDLE\nADD R4, #1\n",
+                  "V2 SECTION CODE AT 88H\nADD R4, #10H\nRETI\nV2 ENDS\n");
+    run_to_idle(*m);
+    m->request_interrupt(kT2IC);
+    finish(*m);
+    CHECK(m->gpr(4) == 0x11);
+    CHECK((m->sfr_get(kT2IC) & 0x80) == 0);
+}
+
+TEST_CASE("sim: IDLE: a disabled source does not end it, a pending enabled one ends it at once") {
+    auto m = load("DISWDT\nMOV T2IC, #04H\nMOV R4, #0\nIDLE\nMOV R4, #1\n");  // IE off
+    run_to_idle(*m);
+    m->request_interrupt(kT2IC);
+    sleep_steps(*m);
+    CHECK(m->idle());
+    CHECK(m->gpr(4) == 0);
+    // IR and IE set before IDLE (the race of a check with IEN off before IDLE): IDLE does not stop the CPU.
+    m = load("DISWDT\nMOV T2IC, #0C4H\nMOV R4, #0\nIDLE\nMOV R4, #1\n");
+    finish(*m);
+    CHECK(m->gpr(4) == 1);
+}
+
+TEST_CASE("sim: IDLE: a PEC transfer leaves the CPU idle; a PEC request it cannot serve ends idle") {
+    const std::string pec =
+        "DISWDT\nMOV R4, #1234H\nMOV 0FC80H, R4\n"
+        "MOV R4, #0FC80H\nMOV 0FCE0H, R4\n"  // SRCP0
+        "MOV R4, #0FC90H\nMOV 0FCE2H, R4\n"  // DSTP0
+        "MOV PECC0, #0203H\n"                 // word, increment destination, count 3
+        "MOV T2IC, #78H\nMOV R4, #0\n";      // IE, ILVL 14, GLVL 0: PEC channel 0
+    auto m = load(pec + "BSET IEN\nIDLE\nMOV R4, #1\n");
+    run_to_idle(*m);
+    for (int i = 0; i < 2; ++i) {
+        m->request_interrupt(kT2IC);
+        sleep_steps(*m, 3);
+        CHECK(m->idle());
+    }
+    CHECK(m->peek16(0xFC90) == 0x1234);
+    CHECK(m->peek16(0xFC92) == 0x1234);
+    CHECK((m->sfr_get(reg::PECC0) & 0xFF) == 1);
+    CHECK(m->gpr(4) == 0);
+    // IEN off: no transfer, the CPU wakes with the request pending.
+    m = load(pec + "IDLE\nMOV R4, #1\n");
+    run_to_idle(*m);
+    m->request_interrupt(kT2IC);
+    finish(*m);
+    CHECK(m->gpr(4) == 1);
+    CHECK((m->sfr_get(reg::PECC0) & 0xFF) == 3);
+    CHECK((m->sfr_get(kT2IC) & 0x80) != 0);
+}
+
+TEST_CASE("sim: IDLE: the watchdog runs on and resets the CPU") {
+    auto m = load("IDLE\n");
+    run_to_idle(*m);
+    const int steps = sleep_steps(*m);
+    CHECK(steps < 5);
+    CHECK(!m->idle());
+    CHECK((m->sfr_get(reg::WDTCON) & 0x2) == 0x2);  // WDTR
+    CHECK(m->cycles() >= 65536 * 2);
+}
+
+TEST_CASE("sim: IDLE: time idle is profiled at the IDLE instruction, without instructions") {
+    // 0: DISWDT (4 bytes), 4: MOV T2IC (4), 8: IDLE (4), 12: DONE.
+    auto m = load("DISWDT\nMOV T2IC, #44H\nIDLE\n");
+    m->set_exec_profile(8, 2);
+    run_to_idle(*m);
+    const std::uint64_t c0 = m->cycles();
+    CHECK(m->run_to(c0 + 1000, ~std::uint64_t{0}) == Stop::None);
+    CHECK(m->cycles() == c0 + 1000);
+    CHECK(m->instructions() == 3);
+    CHECK(m->exec_profile()[0].count == 1);
+    CHECK(m->exec_profile()[0].cycles == 4 + 1000);
+    CHECK(m->run(5) == Stop::Idle);  // no event, no limit
+}
+
 TEST_CASE("sim: watchdog resets the CPU unless serviced or disabled") {
     auto m = load("L: JMPR cc_UC, L");
     m->run(70000);  // 65536 * 2 cycles at fCPU/2

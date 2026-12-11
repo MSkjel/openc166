@@ -531,7 +531,8 @@ OC166_API int oc166_sim_bus_waits(oc166_sim *s, int on);
 /* Execution profile of the code in 'size' bytes from 'address': per
  * instruction word, the instructions started there and the cycles they took
  * (bus wait states and a taken branch's extra cycles included, interrupt
- * and trap entries not). Starts from zero; 'size' 0 turns it off. Snapshot
+ * and trap entries not; the time idle counts at the IDLE instruction).
+ * Starts from zero; 'size' 0 turns it off. Snapshot
  * loads and replays (goto, reverse steps) add to it. Returns 0, or -1. */
 OC166_API int oc166_sim_profile(oc166_sim *s, uint32_t address, uint32_t size);
 /* Copies up to 'words' entries of the profile, from its first word, to

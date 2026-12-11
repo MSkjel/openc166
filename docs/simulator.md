@@ -228,7 +228,15 @@ functions for both, and code runs from it only with a `peek`.
   table is the C167's (`c167_interrupts()`); the ESFR IC addresses of
   CC16..CC31, T7, T8, PWM and XP0..XP3 are from memory of the data sheet
   and should be checked against the firmware's vector use.
-- SRST, EINIT, IDLE, PWRDN, SRVWDT, DISWDT. Watchdog at fCPU/2 or /128 with
+- IDLE (UM 20.1): the CPU stops while the peripherals and the watchdog run.
+  A request of an enabled source (IR and IE, any ILVL) ends it whatever IEN
+  and ILVL are: taken if the CPU can take it (its handler's RETI returns
+  after IDLE), else execution goes on after IDLE with the request pending. A
+  PEC transfer the CPU can take leaves it idle. The clock runs from event to
+  event while idle, no further than the end of a run or a host timer's cycle,
+  so inputs wake the CPU in the cycle they arrive. No wake-up delay beyond the
+  interrupt entry (the UM gives none).
+- SRST, EINIT, PWRDN, SRVWDT, DISWDT. Watchdog at fCPU/2 or /128 with
   WDTREL, and reset flags: power-on sets LHWR, SHWR, SWR; watchdog WDTR,
   SHWR, SWR; SRST SWR. EINIT clears SWR, SHWR, LHWR; SRVWDT clears WDTR.
   SYSCON's configuration bits lock at EINIT.
@@ -244,7 +252,7 @@ functions for both, and code runs from it only with a `peek`.
 - Execution profile (`oc166_sim_profile`, `Simulator.profile`): per
   instruction word of a code range, the instructions started there and the
   cycles they took (bus wait states and taken branches included, interrupt
-  entries not). Exact counts, for coverage or a compiler's sample profile.
+  entries not; the time idle counts at the IDLE instruction). Exact counts, for coverage or a compiler's sample profile.
 - Every SFR without a model is plain storage, and its first read and first
   write are logged with the PC. `stop_on_unmodelled` stops there.
 
@@ -307,7 +315,7 @@ dropped.
 | Decode cache | Decoded instructions by physical address in 16-byte entries (handler, size, operands), the full decoding beside them; code in IRAM kept with the bytes it was decoded from. Writes forget the instructions they overlap; a remap, flash erase or snapshot load only marks the rest for a check of their bytes at the next use |
 | Dispatch | Each decoded instruction names its handler: the general execution, or a direct implementation of its form and width (MOV(B), ALU, shifts, MOVBZ/MOVBS, MUL, jumps, bit operations, calls, returns, PUSH/POP, EXT sequences) with the same accesses, flags and cycles (tested against the general execution on random instructions) |
 | Memory | The device at each 256-byte block cached until the chip selects change; RAM, and ROM or flash reading its array, read and written there directly; host reads and writes by blocks |
-| Runs | `run_until_cycle` and `continue` run instructions in one loop, which an interrupt, trap, IDLE, PWRDN, a possible breakpoint (marked in the decoded instruction) or a checkpoint ends |
+| Runs | `run_until_cycle` and `continue` run instructions in one loop, which an interrupt, trap, PWRDN, a possible breakpoint (marked in the decoded instruction) or a checkpoint ends; idle, the same loop moves the clock to the next event |
 | Host timers | `oc166_sim_host_tick`, `oc166_sim_host_pwm`: periodic writes and interrupt requests applied inside `run_until_cycle`, where a run to their cycle would have stopped |
 
 ## Reverse execution

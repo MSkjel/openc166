@@ -168,17 +168,17 @@ void Debugger::clear_history(std::shared_ptr<const Snapshot> now) {
     }
 }
 
-Stop Debugger::raw_step(bool stop_at_breakpoints, bool skip_current_breakpoint) {
+Stop Debugger::raw_step(bool stop_at_breakpoints, bool skip_current_breakpoint, std::uint64_t until) {
     const bool was_replaying = replaying_;
     if (!stop_at_breakpoints) replaying_ = true;
     m_.fetch_skip = skip_current_breakpoint;
     const std::uint64_t before = m_.instructions();
     Stop s = Stop::None;
     // Interrupt and trap entries do not count as instructions: keep going
-    // until one instruction has completed.
+    // until one instruction has completed (or, idle, the clock is at 'until').
     for (int guard = 0; guard < 64 && m_.instructions() == before; ++guard) {
-        s = m_.step();
-        if (s != Stop::None) break;
+        s = m_.step(until);
+        if (s != Stop::None || (m_.idle() && m_.cycles() >= until)) break;
     }
     m_.fetch_skip = false;
     replaying_ = was_replaying;
@@ -211,13 +211,13 @@ StopInfo Debugger::step() {
 }
 
 Stop Debugger::advance(std::uint64_t cycle, std::uint64_t end, bool first) {
-    if (first || replaying_) return raw_step(true, first);
+    if (first || replaying_) return raw_step(true, first, cycle);
     // Plain instructions in one go, each as a raw_step(true, false) of its
     // own, up to where the next checkpoint is due.
-    const std::uint64_t start = m_.instructions();
+    const std::uint64_t start = m_.instructions(), start_cycle = m_.cycles();
     const Stop s = m_.run_to(cycle, std::min(end, start < checkpoint_base_ ? start : next_checkpoint_));
     const std::uint64_t ran = m_.instructions();
-    if (ran == start) return raw_step(true, false);
+    if (ran == start && m_.cycles() == start_cycle) return raw_step(true, false, cycle);
     at_bp_ = false;
     if (ran >= next_checkpoint_ || ran < checkpoint_base_) checkpoint_due(ran);
     return s;
@@ -248,10 +248,6 @@ StopInfo Debugger::run_until_cycle(std::uint64_t cycle) {
         const Stop s = advance(std::min(cycle, timer_due_), ~std::uint64_t{0}, first);
         first = false;
         if (m_.cycles() >= timer_due_) run_host_timers();
-        if (s == Stop::Idle) {
-            // Nothing will happen before the next input: let time pass.
-            return {};
-        }
         if (s != Stop::None) {
             StopInfo r = hit_;
             r.reason = s;

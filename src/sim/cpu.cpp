@@ -834,6 +834,7 @@ struct Exec {
     case Op::Srst: break;  // handled by the caller
     case Op::Idle:
         m.idle_ = true;
+        m.idle_pc_ = m.cur_pc_;
         m.attention_ = true;
         break;
     case Op::Pwrdn:
@@ -1279,7 +1280,24 @@ void Machine::set_fast_paths(bool on) {
     forget_all_code();  // classified with the other setting
 }
 
-Stop Machine::step() {
+// IDLE (UM 20.1): the CPU stops, the peripherals and the watchdog run on. A
+// request of an enabled source (IR and IE) ends it whatever IEN and ILVL are:
+// the CPU takes it if it can (take_interrupt(): a PEC transfer leaves the CPU
+// idle), else goes on after IDLE. The UM gives no wake-up delay; none is
+// modelled beyond the interrupt entry's.
+bool Machine::sleep(std::uint64_t until) {
+    const std::uint64_t to = std::min(until, next_event_);
+    if (to == ~std::uint64_t{0}) return false;
+    if (to > cycles_) {
+        const Addr off = idle_pc_ - prof_start_;
+        if (off < prof_bytes_) prof_[off >> 1].cycles += to - cycles_;
+        cycles_ = to;
+    }
+    run_events();
+    return true;
+}
+
+Stop Machine::step(std::uint64_t until) {
     if (stop_requested_) {
         stop_requested_ = false;
         return Stop::Halted;
@@ -1312,10 +1330,11 @@ Stop Machine::step() {
         return stop_pending_;
     }
     if (idle_) {
-        // Sleep until the next event, which may raise an interrupt.
-        if (events_.empty()) return Stop::Idle;
-        cycles_ = std::max(cycles_, events_.front().time);
-        run_events();
+        check_irq();
+        if (irq_wake_)
+            idle_ = false;  // a request it cannot take now: on after IDLE
+        else if (!sleep(until))
+            return Stop::Idle;
         return stop_pending_;
     }
     if (fetch_hook(cur_pc_) && on_fetch_(cur_pc_))
@@ -1348,16 +1367,20 @@ Stop Machine::run_to(std::uint64_t cycle, std::uint64_t instructions) {
     if (on_fetch_ && (fetch_skip || !fetch_filter_)) return Stop::None;
     while (cycles_ < cycle && instructions_ < instructions) {
         if (attention_) {
-            if (stop_requested_ || pwrdn_ || pending_traps_ || idle_) break;
+            if (stop_requested_ || pwrdn_ || pending_traps_) break;
             if (irq_dirty_) check_irq();
+            if (idle_) {  // as step(); attention_ stays set while idle
+                if (irq_takes()) break;
+                if (irq_wake_) {
+                    idle_ = false;
+                } else {
+                    if (!sleep(cycle)) break;
+                    continue;
+                }
+            }
             attention_ = false;
         }
-        if (irq_best_ >= 0) {
-            // What take_interrupt() would decide.
-            const std::uint16_t p = psw();
-            if ((p & static_cast<std::uint16_t>(Psw::IEN)) && ext_.left == 0 && (irq_best_level_ >> 2) > (p >> 12))
-                break;
-        }
+        if (irq_takes()) break;
         const Addr pc_now = pc();
         if (ip_ & 1) break;
         const Decoded* d = decode_fast(pc_now);
